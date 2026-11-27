@@ -77,6 +77,7 @@ void main() {
       await tester.pump(SplashTela.duracao);
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Cadastrar-se'));
       await tester.tap(find.text('Cadastrar-se'));
       await tester.pumpAndSettle();
       expect(find.text('Seus dados'), findsOneWidget);

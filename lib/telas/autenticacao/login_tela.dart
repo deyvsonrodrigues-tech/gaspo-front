@@ -6,9 +6,13 @@ import '../../modelos/perfil_acesso.dart';
 import '../../servicos/auth_service.dart';
 import '../../utils/mensagens.dart';
 import '../../utils/validadores.dart';
-import '../../widgets/campos_formulario.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/botao_destaque.dart';
+import '../../widgets/visual_acesso.dart';
 
+/// Login por CPF e senha, sobre o fundo ilustrado do GASPO.
+///
+/// Em telas largas, a apresentação do app fica à esquerda e o cartão de
+/// vidro fosco com o formulário à direita; no celular, o cartão ocupa o centro.
 class LoginTela extends StatefulWidget {
   final PerfilAcesso perfil;
 
@@ -41,11 +45,7 @@ class _LoginTelaState extends State<LoginTela> {
 
     setState(() => _entrando = true);
     try {
-      await AuthService.instancia.entrar(
-        cpf: cpfController.text,
-        senha: senhaController.text,
-        perfil: widget.perfil,
-      );
+      await AuthService.instancia.entrar(cpf: cpfController.text, senha: senhaController.text, perfil: widget.perfil);
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _entrando = false);
@@ -59,27 +59,126 @@ class _LoginTelaState extends State<LoginTela> {
     Navigator.pushNamedAndRemoveUntil(context, destino, (_) => false);
   }
 
-  /// Indica por qual perfil a pessoa está entrando (escolhido na Entrada).
-  Widget _seloPerfil() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: GaspoCores.azul.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
+  Widget _formulario() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            _funcionario ? Icons.badge_outlined : Icons.person_outline,
-            size: 18,
-            color: context.cores.destaque,
+          Surgir(
+            ordem: 2,
+            child: SeloAcesso(
+              icone: _funcionario ? Icons.badge_outlined : Icons.person_outline,
+              texto: _funcionario ? 'Acesso do funcionário' : 'Acesso do paciente',
+            ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            _funcionario ? 'Acesso do funcionário' : 'Acesso do paciente',
-            style: TextStyle(fontSize: 13, color: context.cores.destaque, fontWeight: FontWeight.w600),
+          const SizedBox(height: 18),
+          const Surgir(
+            ordem: 3,
+            child: CabecalhoCartao(
+              titulo: 'Bem-vindo de volta',
+              subtitulo: 'Informe seu CPF e sua senha para acessar o aplicativo.',
+            ),
           ),
+          const SizedBox(height: 28),
+
+          // CAMPO CPF
+          Surgir(
+            ordem: 4,
+            child: TextFormField(
+              controller: cpfController,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              inputFormatters: [_mascaraCpf],
+              style: TextStyle(fontSize: 16, color: context.cores.texto, letterSpacing: 0.4),
+              decoration: decoracaoCampoAcesso(context, 'CPF', Icons.badge_outlined, dica: '000.000.000-00'),
+              validator: validarCpf,
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // CAMPO SENHA
+          Surgir(
+            ordem: 5,
+            child: TextFormField(
+              controller: senhaController,
+              obscureText: senhaOculta,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => entrar(),
+              style: TextStyle(fontSize: 16, color: context.cores.texto),
+              decoration: decoracaoCampoAcesso(
+                context,
+                'Senha',
+                Icons.lock_outline,
+                sufixo: IconButton(
+                  tooltip: senhaOculta ? 'Mostrar senha' : 'Ocultar senha',
+                  icon: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    transitionBuilder: (filho, animacao) => ScaleTransition(scale: animacao, child: filho),
+                    child: Icon(
+                      senhaOculta ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                      key: ValueKey(senhaOculta),
+                      color: context.cores.titulo,
+                    ),
+                  ),
+                  onPressed: () => setState(() => senhaOculta = !senhaOculta),
+                ),
+              ),
+              validator: (v) => validarObrigatorio(v, 'Informe sua senha.'),
+            ),
+          ),
+          const SizedBox(height: 28),
+
+          // BOTÃO DE ENTRAR
+          Surgir(
+            ordem: 6,
+            child: BotaoDestaque(texto: 'Entrar', onPressed: entrar, carregando: _entrando),
+          ),
+          const SizedBox(height: 18),
+          Surgir(
+            ordem: 7,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 14, color: context.cores.textoSecundario),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Use o CPF cadastrado na sua Unidade de Saúde',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: context.cores.textoSecundario),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // CRIAR CONTA (só pacientes criam conta pelo app)
+          if (!_funcionario) ...[
+            const SizedBox(height: 14),
+            Divider(color: context.cores.borda, height: 1),
+            const SizedBox(height: 10),
+            Surgir(
+              ordem: 8,
+              child: Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Ainda não tem uma conta?', style: TextStyle(fontSize: 14, color: context.cores.texto)),
+                    TextButton(
+                      onPressed: () => Navigator.pushReplacementNamed(context, Rotas.cadastro),
+                      child: Text(
+                        'Criar conta',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: context.cores.destaque),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -87,109 +186,6 @@ class _LoginTelaState extends State<LoginTela> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 20),
-
-                    // SETA DE VOLTAR E LOGO
-                    const GaspoHeader(larguraLogo: 145, padding: EdgeInsets.zero),
-
-                    const SizedBox(height: 40),
-                    _seloPerfil(),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Entrar',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: context.cores.tituloForte),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Informe seu CPF e sua senha para acessar o aplicativo.',
-                      style: TextStyle(fontSize: 15, color: context.cores.textoSecundario, height: 1.4),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // CAMPO CPF
-                    TextFormField(
-                      controller: cpfController,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      inputFormatters: [_mascaraCpf],
-                      style: const TextStyle(fontSize: 16),
-                      decoration: decoracaoCampo(context, 'CPF', Icons.badge_outlined)
-                          .copyWith(hintText: '000.000.000-00'),
-                      validator: validarCpf,
-                    ),
-                    const SizedBox(height: 16),
-
-                    // CAMPO SENHA
-                    TextFormField(
-                      controller: senhaController,
-                      obscureText: senhaOculta,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => entrar(),
-                      style: const TextStyle(fontSize: 16),
-                      decoration: decoracaoCampo(context, 'Senha', Icons.lock_outline).copyWith(
-                        suffixIcon: IconButton(
-                          tooltip: senhaOculta ? 'Mostrar senha' : 'Ocultar senha',
-                          icon: Icon(
-                            senhaOculta ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                            color: context.cores.titulo,
-                          ),
-                          onPressed: () => setState(() => senhaOculta = !senhaOculta),
-                        ),
-                      ),
-                      validator: (v) => validarObrigatorio(v, 'Informe sua senha.'),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // BOTÃO DE ENTRAR
-                    BotaoPrincipal(texto: 'Entrar', onPressed: entrar, carregando: _entrando),
-                    const SizedBox(height: 32),
-
-                    // CRIAR CONTA (só pacientes criam conta pelo app)
-                    if (!_funcionario)
-                      Center(
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'Ainda não tem uma conta?',
-                              style: TextStyle(fontSize: 14, color: context.cores.tituloForte),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pushReplacementNamed(context, Rotas.cadastro),
-                              child: Text(
-                                'Criar conta',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: context.cores.destaque,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    return LayoutAcesso(cartao: CartaoVidro(child: _formulario()));
   }
 }
