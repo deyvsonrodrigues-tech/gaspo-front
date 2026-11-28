@@ -4,11 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gaspo_front/app/localizacao.dart';
 import 'package:gaspo_front/app/rotas.dart';
 import 'package:gaspo_front/app/tema.dart';
+import 'package:gaspo_front/dados/dados_exemplo.dart';
 import 'package:gaspo_front/modelos/avaliacao_consulta.dart';
+import 'package:gaspo_front/servicos/agenda_service.dart';
 import 'package:gaspo_front/servicos/avaliacao_consulta_service.dart';
+import 'package:gaspo_front/servicos/consulta_service.dart';
 import 'package:gaspo_front/telas/avaliacao/avaliacao_consulta_tela.dart';
 
-Future<void> _abrir(WidgetTester tester, AvaliacaoConsultaService service) async {
+/// Sem [consultas], abre sem nenhuma consulta realizada (modo manual).
+Future<void> _abrir(WidgetTester tester, AvaliacaoConsultaService service, {ConsultaService? consultas}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
@@ -17,15 +21,18 @@ Future<void> _abrir(WidgetTester tester, AvaliacaoConsultaService service) async
     locale: localeGaspo,
     supportedLocales: const [localeGaspo],
     localizationsDelegates: delegatesGaspo,
-    home: AvaliacaoConsultaTela(service: service),
+    home: AvaliacaoConsultaTela(
+      service: service,
+      consultaService: consultas ?? ConsultaServiceLocal(AgendaServiceLocal()),
+    ),
     onGenerateRoute: Rotas.gerarRota,
   ));
   await tester.pumpAndSettle();
 }
 
 Future<void> _avancar(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Avançar para Profissional'));
-  await tester.tap(find.text('Avançar para Profissional'));
+  await tester.ensureVisible(find.text('Continuar para o profissional'));
+  await tester.tap(find.text('Continuar para o profissional'));
   await tester.pumpAndSettle();
 }
 
@@ -93,7 +100,39 @@ void main() {
     expect(await service.listarMinhas(), isEmpty);
   });
 
-  testWidgets('salva a avaliação da consulta e segue para o profissional', (tester) async {
+  testWidgets('sem nota, pede para tocar nas estrelas', (tester) async {
+    final service = AvaliacaoConsultaServiceLocal();
+    await _abrir(tester, service, consultas: ConsultaServiceLocal.comExemplos(AgendaServiceLocal()));
+
+    await _avancar(tester);
+    expect(find.text('Toque nas estrelas para dar uma nota.'), findsOneWidget);
+    expect(await service.listarMinhas(), isEmpty);
+  });
+
+  testWidgets('consulta realizada já vem escolhida', (tester) async {
+    final service = AvaliacaoConsultaServiceLocal();
+    await _abrir(tester, service, consultas: ConsultaServiceLocal.comExemplos(AgendaServiceLocal()));
+
+    // A mais recente das realizadas sem avaliação.
+    final olivia = profissionais[0];
+    expect(find.text(olivia.nome), findsOneWidget);
+    expect(find.text('Realizada'), findsWidgets);
+
+    await tester.ensureVisible(find.byIcon(Icons.star_outline_rounded).at(4));
+    await tester.tap(find.byIcon(Icons.star_outline_rounded).at(4));
+    await tester.pumpAndSettle();
+    expect(find.text('Excelente'), findsOneWidget);
+
+    await _avancar(tester);
+    expect(find.text('Avaliação do Profissional'), findsOneWidget);
+
+    final salva = (await service.listarMinhas()).single;
+    expect(salva.nota, 5);
+    expect(salva.profissionalId, olivia.id);
+    expect(salva.horarioConsulta, const TimeOfDay(hour: 14, minute: 30));
+  });
+
+  testWidgets('salva a avaliação de outra consulta e segue para o profissional', (tester) async {
     final service = AvaliacaoConsultaServiceLocal();
     await _abrir(tester, service);
 
@@ -103,10 +142,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(_campo('Data'), '03112026');
     await tester.enterText(_campo('Horário'), '0930');
-    await tester.enterText(_campo('Unidade de Saúde'), 'UBS Centro');
     await tester.enterText(find.byType(TextField).last, 'Fui bem atendida.');
-    await tester.ensureVisible(find.byIcon(Icons.star).at(3));
-    await tester.tap(find.byIcon(Icons.star).at(3));
+    await tester.ensureVisible(find.byIcon(Icons.star_outline_rounded).at(3));
+    await tester.tap(find.byIcon(Icons.star_outline_rounded).at(3));
     await tester.pumpAndSettle();
 
     await _avancar(tester);
@@ -117,7 +155,6 @@ void main() {
     expect(salva.nomeProfissional, 'Dr. Matheus Castro');
     expect(salva.dataConsulta, DateTime(2026, 11, 3));
     expect(salva.horarioConsulta, const TimeOfDay(hour: 9, minute: 30));
-    expect(salva.unidade, 'UBS Centro');
     expect(salva.comentario, 'Fui bem atendida.');
   });
 }

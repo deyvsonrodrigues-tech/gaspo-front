@@ -177,10 +177,10 @@ void main() {
       expect(find.byKey(const ValueKey('nao-lida')), findsOneWidget);
       expect(await notificacoes.contarNaoLidas(), 1);
 
-      await tester.tap(find.text('Marcar todas como lidas'));
+      await tester.tap(find.byTooltip('Marcar todas como lidas'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('nao-lida')), findsNothing);
-      expect(find.text('Marcar todas como lidas'), findsNothing);
+      expect(find.byTooltip('Marcar todas como lidas'), findsNothing);
     });
 
     testWidgets('"Avalie seu atendimento" abre a avaliação', (tester) async {
@@ -189,7 +189,7 @@ void main() {
       await _abrir(tester, NotificacoesTela(service: notificacoes));
       await tester.tap(find.text('Avalie seu atendimento'));
       await tester.pumpAndSettle();
-      expect(find.text('Avaliação da Consulta'), findsOneWidget);
+      expect(find.text('Como foi sua consulta?'), findsOneWidget);
     });
 
     testWidgets('sino do Início mostra as não lidas', (tester) async {

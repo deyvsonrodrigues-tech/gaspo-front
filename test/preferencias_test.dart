@@ -69,15 +69,13 @@ void main() {
     _preferenciasNovas();
     await _abrir(tester, const PerfilTela());
     expect(_brilho(tester), Brightness.light);
-    expect(find.text('Tema claro'), findsOneWidget);
 
-    await _tocarInterruptor(tester, 'Modo Escuro');
+    await _tocarInterruptor(tester, 'Modo escuro');
     expect(Preferencias.instancia.modoEscuro, isTrue);
     expect(_brilho(tester), Brightness.dark);
-    expect(find.text('Tema escuro'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getBool('modo_escuro'), isTrue);
 
-    await _tocarInterruptor(tester, 'Modo Escuro');
+    await _tocarInterruptor(tester, 'Modo escuro');
     expect(_brilho(tester), Brightness.light);
   });
 
@@ -88,12 +86,10 @@ void main() {
       ..notificar(titulo: 'Avalie seu atendimento', mensagem: 'Conte como foi.')
       ..notificar(titulo: 'Consulta confirmada', mensagem: 'Confirmada.', lida: true);
     await _abrir(tester, NotificacoesTela(service: notificacoes));
-    expect(find.text('2'), findsOneWidget); // contador do sino
     expect(find.byKey(const ValueKey('nao-lida')), findsNWidgets(2));
 
     await Preferencias.instancia.definirModoSilencioso(true);
     await tester.pumpAndSettle();
-    expect(find.text('2'), findsNothing);
     expect(find.byKey(const ValueKey('nao-lida')), findsNothing);
     expect(find.text('Modo silencioso ligado: alertas ocultos.'), findsOneWidget);
     // As notificações continuam na lista.
@@ -108,7 +104,7 @@ void main() {
   testWidgets('o interruptor do Perfil liga o Modo Silencioso', (tester) async {
     _preferenciasNovas();
     await _abrir(tester, const PerfilTela());
-    await _tocarInterruptor(tester, 'Modo Silencioso');
+    await _tocarInterruptor(tester, 'Modo silencioso');
     expect(Preferencias.instancia.modoSilencioso, isTrue);
     expect(find.text('Alertas de notificações ocultos'), findsOneWidget);
   });

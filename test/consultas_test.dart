@@ -82,34 +82,34 @@ void main() {
     });
   });
 
-  testWidgets('Histórico lista as consultas e filtra por status', (tester) async {
+  testWidgets('Consultas mostra as próximas e o histórico', (tester) async {
     await _abrir(tester, HistoricoConsultasTela(service: await _servicoComConsultas()));
 
-    expect(find.text('Histórico de Consultas'), findsOneWidget);
+    expect(find.text('Consultas'), findsOneWidget);
     expect(find.text('Dr. Matheus Castro'), findsOneWidget);
-    expect(find.text('AGENDADA'), findsOneWidget);
-    expect(find.text('REALIZADA'), findsNWidgets(2));
-    expect(find.text('CANCELADA'), findsOneWidget);
+    expect(find.text('Agendada'), findsOneWidget);
+    expect(find.text('Realizada'), findsNothing);
 
-    await tester.tap(find.text('Canceladas'));
+    await tester.tap(find.text('Histórico').first);
     await tester.pumpAndSettle();
-    expect(find.text('CANCELADA'), findsOneWidget);
-    expect(find.text('AGENDADA'), findsNothing);
-    expect(find.text('REALIZADA'), findsNothing);
+    expect(find.text('Agendada'), findsNothing);
+    expect(find.text('Realizada'), findsNWidgets(2));
+    expect(find.text('Cancelada'), findsOneWidget);
   });
 
-  testWidgets('Histórico permite cancelar uma consulta agendada', (tester) async {
+  testWidgets('Consultas permite cancelar uma consulta agendada', (tester) async {
     await _abrir(tester, HistoricoConsultasTela(service: await _servicoComConsultas()));
 
-    await tester.tap(find.text('Dr. Matheus Castro'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancelar consulta'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancelar'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Cancelar consulta'));
     await tester.pumpAndSettle();
 
-    expect(find.text('AGENDADA'), findsNothing);
-    expect(find.text('CANCELADA'), findsNWidgets(2));
+    expect(find.text('Agendada'), findsNothing);
+    expect(find.text('Nenhuma consulta marcada.'), findsOneWidget);
+    await tester.tap(find.text('Histórico').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancelada'), findsNWidgets(2));
   });
 
   testWidgets('Consultas Marcadas busca e confirma uma consulta', (tester) async {

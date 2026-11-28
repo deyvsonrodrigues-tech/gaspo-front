@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../app/tema.dart';
+import '../modelos/consulta.dart';
 import '../modelos/profissional.dart';
+import '../utils/formatadores.dart';
 
 // Peças do novo visual (proposta de redesign) usadas por Início,
 // Especialistas, Perfil do profissional e Agendamento.
@@ -357,6 +359,72 @@ class ChipFiltro extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Selo de status da consulta (cor + ponto + palavra).
+class SeloConsulta extends StatelessWidget {
+  final StatusConsulta status;
+
+  const SeloConsulta({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final (texto, cor, fundo) = switch (status) {
+      StatusConsulta.agendada => ('Agendada', CoresApp.azulTexto, CoresApp.azulClaro),
+      StatusConsulta.confirmada => ('Confirmada', CoresApp.ciano, CoresApp.cianoClaro),
+      StatusConsulta.finalizada => ('Realizada', CoresApp.verde, CoresApp.verdeClaro),
+      StatusConsulta.cancelada => ('Cancelada', const Color(0xFFC4321F), const Color(0xFFFDECEA)),
+    };
+    return Selo(texto: texto, cor: cor, fundo: fundo, ponto: true);
+  }
+}
+
+/// Bloco com o mês e o dia (ex.: NOV / 27).
+class BlocoData extends StatelessWidget {
+  final DateTime data;
+  final bool apagado;
+
+  const BlocoData({super.key, required this.data, this.apagado = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final cor = apagado ? context.cores.textoSecundario : CoresApp.textoCor(context, CoresApp.azulEscuro);
+    return Container(
+      width: 52,
+      height: 56,
+      decoration: BoxDecoration(
+        color: apagado
+            ? context.cores.superficieAlternativa
+            : CoresApp.fundoSuave(context, CoresApp.azulClaro, CoresApp.azul),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(mesAbreviado(data), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: cor)),
+          Text(
+            data.day.toString().padLeft(2, '0'),
+            style: TextStyle(fontSize: 20, height: 1.1, fontWeight: FontWeight.w700, color: cor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Título de seção em caixa alta, discreto.
+class TituloSecao extends StatelessWidget {
+  final String texto;
+
+  const TituloSecao(this.texto, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      texto.toUpperCase(),
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.4, color: context.cores.textoSecundario),
     );
   }
 }

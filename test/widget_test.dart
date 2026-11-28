@@ -135,16 +135,21 @@ void main() {
 
       await tester.tap(find.text('Avaliação'));
       await tester.pumpAndSettle();
-      expect(find.text('Avaliação da Consulta'), findsOneWidget);
+      expect(find.text('Como foi sua consulta?'), findsOneWidget);
 
+      // Outra consulta, informada à mão (as realizadas aparecem primeiro).
+      await tester.tap(find.text('Avaliar outra consulta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Profissional'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dr. Matheus Castro').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextFormField, 'Data'), '10112026');
+      await tester.ensureVisible(find.byIcon(Icons.star_outline_rounded).first);
+      await tester.tap(find.byIcon(Icons.star_outline_rounded).first);
+      await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Avançar para Profissional'));
-      await tester.tap(find.text('Avançar para Profissional'));
+      await tester.tap(find.text('Continuar para o profissional'));
       await tester.pumpAndSettle();
       expect(find.text('Avaliação do Profissional'), findsOneWidget);
       expect(find.text('Dr. Matheus Castro'), findsOneWidget);
@@ -160,7 +165,7 @@ void main() {
 
       await tester.tap(find.text('Localização'));
       await tester.pumpAndSettle();
-      expect(find.text('Dados da Unidade de Saúde'), findsOneWidget);
+      expect(find.text('Sua Unidade de Saúde'), findsOneWidget);
     });
 
     testWidgets('Notificações pelo cabeçalho do Início', (tester) async {
@@ -199,6 +204,8 @@ void main() {
         200,
         scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)),
       );
+      await tester.ensureVisible(find.text('Sair da conta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Sair da conta'));
       await tester.pumpAndSettle();
       expect(find.text('Sair da conta?'), findsOneWidget);
@@ -219,7 +226,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.keyboard_double_arrow_left));
       await tester.pumpAndSettle();
       expect(find.text('Entrar como:'), findsOneWidget);
-      expect(find.text('Sobre Mim'), findsNothing);
+      expect(find.text('DADOS PESSOAIS'), findsNothing);
     });
 
     testWidgets('Menu inferior: Perfil e volta ao Início', (tester) async {
@@ -227,7 +234,7 @@ void main() {
 
       await tester.tap(find.text('Perfil'));
       await tester.pumpAndSettle();
-      expect(find.text('Sobre Mim'), findsOneWidget);
+      expect(find.text('DADOS PESSOAIS'), findsOneWidget);
 
       await tester.tap(find.text('Início'));
       await tester.pumpAndSettle();

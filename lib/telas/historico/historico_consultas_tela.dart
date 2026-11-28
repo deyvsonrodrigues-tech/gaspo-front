@@ -1,38 +1,46 @@
 import 'package:flutter/material.dart';
 
+import '../../app/rotas.dart';
 import '../../app/tema.dart';
 import '../../modelos/consulta.dart';
 import '../../servicos/consulta_service.dart';
+import '../../utils/formatadores.dart';
 import '../../utils/mensagens.dart';
 import '../../widgets/consulta_widgets.dart';
 import '../../widgets/gaspo_bottom_nav.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/visual_app.dart';
 
-/// Histórico de Consultas do paciente: as ativas (agendadas) e as demais
-/// (realizadas e canceladas), com filtro por status.
+/// Consultas do paciente: as próximas (agendadas e confirmadas) e o histórico
+/// (realizadas e canceladas), em duas abas.
 class HistoricoConsultasTela extends StatefulWidget {
   final ConsultaService? service;
   const HistoricoConsultasTela({super.key, this.service});
-
-  static const filtros = [
-    FiltroConsulta.todas,
-    FiltroConsulta('Realizadas', GaspoCores.statusRealizada, {StatusConsulta.finalizada}),
-    FiltroConsulta(
-      'Agendadas',
-      GaspoCores.statusAgendada,
-      {StatusConsulta.agendada, StatusConsulta.confirmada},
-    ),
-    FiltroConsulta('Canceladas', GaspoCores.statusCancelada, {StatusConsulta.cancelada}),
-  ];
 
   @override
   State<HistoricoConsultasTela> createState() => _HistoricoConsultasTelaState();
 }
 
 class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
+  static const List<String> _diasDaSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+  static const List<String> _meses = [
+    'Janeiro',
+    'Fevereiro',
+    'Março',
+    'Abril',
+    'Maio',
+    'Junho',
+    'Julho',
+    'Agosto',
+    'Setembro',
+    'Outubro',
+    'Novembro',
+    'Dezembro',
+  ];
+
   late final ConsultaService _service = widget.service ?? ConsultaService.instancia;
-  FiltroConsulta _filtro = FiltroConsulta.todas;
-  List<Consulta>? _consultas;
+  bool _mostrarHistorico = false;
+  List<Consulta>? _ativas;
+  List<Consulta>? _historico;
   String? _erro;
 
   @override
@@ -46,9 +54,9 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
       final ativas = await _service.listarAtivas();
       final historico = await _service.listarHistorico();
       if (!mounted) return;
-      // Próximas consultas primeiro; depois o histórico, da mais recente.
       setState(() {
-        _consultas = [...ativas, ...historico];
+        _ativas = ativas;
+        _historico = historico;
         _erro = null;
       });
     } catch (e) {
@@ -57,8 +65,7 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
     }
   }
 
-  bool _podeCancelar(Consulta c) =>
-      c.status == StatusConsulta.agendada && c.dataHora.isAfter(DateTime.now());
+  bool _podeCancelar(Consulta c) => c.status == StatusConsulta.agendada && c.dataHora.isAfter(DateTime.now());
 
   Future<void> _cancelar(Consulta consulta) async {
     final confirmado = await showDialog<bool>(
@@ -70,10 +77,7 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
           'ficará livre para outros pacientes.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Voltar'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: GaspoCores.statusCancelada),
@@ -97,7 +101,7 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
   void _abrirDetalhes(Consulta consulta) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.cores.superficie,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -109,32 +113,240 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
             children: [
               Text(
                 'Detalhes da consulta',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: context.cores.titulo,
-                ),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.cores.tituloForte),
               ),
               const SizedBox(height: 12),
               ...detalhesConsulta(consulta),
-              if (_podeCancelar(consulta)) ...[
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheetContext);
-                    _cancelar(consulta);
-                  },
-                  icon: const Icon(Icons.event_busy_outlined),
-                  label: const Text('Cancelar consulta'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: GaspoCores.statusCancelada,
-                    side: const BorderSide(color: GaspoCores.statusCancelada),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // ---------- Agrupamento ----------
+
+  /// Próximas: "Esta semana" e depois por mês; histórico: por mês.
+  String _grupo(Consulta c, {required bool proximas}) {
+    final hoje = DateUtils.dateOnly(DateTime.now());
+    final dia = DateUtils.dateOnly(c.dataHora);
+    if (proximas && dia.difference(hoje).inDays < 7) return 'Esta semana';
+    final mes = _meses[dia.month - 1];
+    return dia.year == hoje.year ? mes : '$mes de ${dia.year}';
+  }
+
+  String _resumo(Consulta c) {
+    final partes = [
+      ?c.especialidadeProfissional,
+      _diasDaSemana[c.dataHora.weekday - 1],
+      formatarHora(TimeOfDay.fromDateTime(c.dataHora)),
+    ];
+    return partes.join(' · ');
+  }
+
+  // ---------- Partes da tela ----------
+
+  Widget _topo() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Consultas',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                color: context.cores.tituloForte,
+              ),
+            ),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: () => Navigator.pushNamed(context, Rotas.agendamento),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Agendar'),
+            style: FilledButton.styleFrom(
+              backgroundColor: CoresApp.fundoSuave(context, CoresApp.azulClaro, CoresApp.azul),
+              foregroundColor: CoresApp.textoCor(context, CoresApp.azulTexto),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Duas abas lado a lado, com a escolhida em destaque.
+  Widget _segmento() {
+    Widget opcao(String rotulo, bool historico) {
+      final selecionado = _mostrarHistorico == historico;
+      return Expanded(
+        child: Semantics(
+          selected: selecionado,
+          button: true,
+          child: GestureDetector(
+            onTap: () => setState(() => _mostrarHistorico = historico),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selecionado ? context.cores.superficie : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: [
+                  if (selecionado)
+                    BoxShadow(
+                      color: const Color(0xFF0F1730).withValues(alpha: 0.08),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                ],
+              ),
+              child: Text(
+                rotulo,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: selecionado ? context.cores.texto : context.cores.textoSecundario,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.cores.superficieAlternativa,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.cores.borda),
+      ),
+      child: Row(children: [opcao('Próximas', false), opcao('Histórico', true)]),
+    );
+  }
+
+  Widget _cartao(Consulta consulta, {required bool proxima}) {
+    final podeCancelar = proxima && _podeCancelar(consulta);
+    final podeAvaliar = consulta.status == StatusConsulta.finalizada;
+    final endereco = consulta.enderecoUnidade;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: CartaoApp(
+        onTap: () => _abrirDetalhes(consulta),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                BlocoData(data: consulta.dataHora, apagado: !proxima),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        consulta.nomeProfissional,
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto),
+                      ),
+                      Text(_resumo(consulta), style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SeloConsulta(status: consulta.status),
+              ],
+            ),
+            if (proxima && endereco != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: context.cores.superficieAlternativa,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.place_outlined, size: 16, color: context.cores.textoSecundario),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(endereco, style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (proxima || podeAvaliar) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (podeCancelar) ...[
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _cancelar(consulta),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: CoresApp.fundoSuave(
+                            context,
+                            const Color(0xFFFDECEA),
+                            const Color(0xFFC4321F),
+                          ),
+                          foregroundColor: CoresApp.textoCor(context, const Color(0xFFC4321F)),
+                          minimumSize: const Size.fromHeight(42),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, podeAvaliar ? Rotas.avaliacaoConsulta : Rotas.localizacao),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.cores.texto,
+                        side: BorderSide(color: context.cores.borda),
+                        minimumSize: const Size.fromHeight(42),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(podeAvaliar ? 'Avaliar' : 'Ver unidade'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _vazio(String mensagem, {bool comAgendar = false}) {
+    return SizedBox(
+      width: double.infinity,
+      child: CartaoApp(
+        child: Column(
+          children: [
+            const TileIcone(
+              icone: Icons.event_available_rounded,
+              cor: CoresApp.azulTexto,
+              fundo: CoresApp.azulClaro,
+              tamanho: 48,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              mensagem,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: context.cores.textoSecundario),
+            ),
+            if (comAgendar)
+              TextButton(
+                onPressed: () => Navigator.pushNamed(context, Rotas.agendamento),
+                child: const Text('Agendar consulta'),
+              ),
+          ],
         ),
       ),
     );
@@ -144,30 +356,36 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
     if (_erro != null) {
       return Column(
         children: [
-          ListaConsultasVazia(mensagem: _erro!),
+          _vazio(_erro!),
           TextButton(onPressed: _carregar, child: const Text('Tentar novamente')),
         ],
       );
     }
-    final consultas = _consultas;
-    if (consultas == null) {
+    final lista = _mostrarHistorico ? _historico : _ativas;
+    if (lista == null) {
       return const Padding(
         padding: EdgeInsets.only(top: 48),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    final visiveis = consultas.where(_filtro.aceita).toList();
-    if (visiveis.isEmpty) {
-      return ListaConsultasVazia(
-        mensagem: _filtro == FiltroConsulta.todas
-            ? 'Você ainda não tem consultas.\nAgende pelo menu "Agendar".'
-            : 'Nenhuma consulta ${_filtro.rotulo.toLowerCase()}.',
-      );
+    if (lista.isEmpty) {
+      return _mostrarHistorico
+          ? _vazio('Suas consultas realizadas e canceladas aparecem aqui.')
+          : _vazio('Nenhuma consulta marcada.', comAgendar: true);
+    }
+
+    final proximas = !_mostrarHistorico;
+    final grupos = <String, List<Consulta>>{};
+    for (final c in lista) {
+      grupos.putIfAbsent(_grupo(c, proximas: proximas), () => []).add(c);
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final consulta in visiveis)
-          CartaoConsulta(consulta: consulta, onTap: () => _abrirDetalhes(consulta)),
+        for (final MapEntry(key: titulo, value: consultas) in grupos.entries) ...[
+          Padding(padding: const EdgeInsets.only(top: 4, bottom: 10), child: TituloSecao(titulo)),
+          for (final c in consultas) _cartao(c, proxima: proximas),
+        ],
       ],
     );
   }
@@ -176,38 +394,25 @@ class _HistoricoConsultasTelaState extends State<HistoricoConsultasTela> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _carregar,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const GaspoHeader(padding: EdgeInsets.only(top: 16, bottom: 8)),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Histórico de Consultas',
-                      style: TextStyle(
-                        fontSize: 19,
-                        color: context.cores.titulo,
-                        fontWeight: FontWeight.bold,
-                      ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _topo(),
+                Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 12), child: _segmento()),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _carregar,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      child: _conteudo(),
                     ),
-                    const SizedBox(height: 16),
-                    BarraFiltrosConsulta(
-                      filtros: HistoricoConsultasTela.filtros,
-                      selecionado: _filtro,
-                      onSelecionar: (f) => setState(() => _filtro = f),
-                    ),
-                    const SizedBox(height: 24),
-                    _conteudo(),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

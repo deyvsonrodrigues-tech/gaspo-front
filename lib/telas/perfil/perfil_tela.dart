@@ -2,224 +2,226 @@ import 'package:flutter/material.dart';
 
 import '../../app/rotas.dart';
 import '../../app/tema.dart';
-import '../../servicos/sessao_usuario.dart';
 import '../../servicos/preferencias.dart';
+import '../../servicos/sessao_usuario.dart';
 import '../../utils/sessao.dart';
 import '../../widgets/avatar_usuario.dart';
 import '../../widgets/gaspo_bottom_nav.dart';
+import '../../widgets/visual_app.dart';
 
+/// Perfil do paciente: foto, dados pessoais, preferências e suporte.
 class PerfilTela extends StatelessWidget {
   const PerfilTela({super.key});
 
-  /// Títulos do Perfil: azul do cabeçalho no tema claro; azul claro no escuro.
-  Color _corTitulo(BuildContext context) => context.temaEscuro ? context.cores.titulo : context.cores.cabecalho;
+  /// CPF com o meio à mostra (***.982.247-**), para identificar sem expor.
+  static String? cpfMascarado(String? cpf) {
+    final digitos = cpf?.replaceAll(RegExp(r'\D'), '') ?? '';
+    if (digitos.length != 11) return null;
+    return '***.${digitos.substring(3, 6)}.${digitos.substring(6, 9)}-**';
+  }
 
-  Widget _criarItemLista(
-    BuildContext context, {
-    required IconData icone,
-    required String titulo,
-    required String subtitulo,
-    bool isSwitch = false,
-    bool switchValue = false,
-    ValueChanged<bool>? onSwitch,
-    VoidCallback? onTap,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.cores.borda, width: 1)),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
-        onTap: onTap,
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: GaspoCores.azul, borderRadius: BorderRadius.circular(8)),
-          child: Icon(icone, color: Colors.white, size: 20),
-        ),
-        title: Text(
-          titulo,
-          style: TextStyle(fontSize: 13, color: _corTitulo(context), fontWeight: FontWeight.w500),
-        ),
-        subtitle: Text(subtitulo, style: TextStyle(fontSize: 11, color: context.cores.textoSecundario)),
-        trailing: isSwitch
-            ? Switch(
-                value: switchValue,
-                onChanged: onSwitch,
-                activeThumbColor: Colors.white,
-                activeTrackColor: GaspoCores.azul,
-              )
-            : Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: GaspoCores.azul, borderRadius: BorderRadius.circular(4)),
-                child: const Icon(Icons.keyboard_arrow_right, color: Colors.white, size: 16),
-              ),
+  Widget _secao(BuildContext context, String titulo, List<Widget> linhas) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: TituloSecao(titulo)),
+          CartaoApp(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (i, linha) in linhas.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: context.cores.borda),
+                  linha,
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _criarItemSair(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.cores.borda, width: 1)),
+  /// Linha de dado (rótulo acima, valor abaixo), sem ação.
+  Widget _dado(BuildContext context, IconData icone, String rotulo, String valor) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          TileIcone(icone: icone, cor: CoresApp.cinza, fundo: const Color(0xFFF1F3F8)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(rotulo, style: TextStyle(fontSize: 12, color: context.cores.textoSecundario)),
+                Text(valor, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+              ],
+            ),
+          ),
+        ],
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
-        onTap: () => sairDaConta(context),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(8)),
-          child: const Icon(Icons.logout, color: Colors.white, size: 20),
-        ),
-        title: const Text(
-          'Sair da conta',
-          style: TextStyle(fontSize: 13, color: Colors.red, fontWeight: FontWeight.w500),
-        ),
-        subtitle: Text(
-          'Voltar para a tela de login',
-          style: TextStyle(fontSize: 11, color: context.cores.textoSecundario),
+    );
+  }
+
+  /// Linha com interruptor (ListTile: o toque na linha inteira liga e desliga).
+  Widget _interruptor(
+    BuildContext context, {
+    required IconData icone,
+    required String titulo,
+    String? subtitulo,
+    required bool valor,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: TileIcone(icone: icone, cor: CoresApp.azulTexto, fundo: CoresApp.azulClaro),
+      title: Text(titulo, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+      subtitle: subtitulo == null
+          ? null
+          : Text(subtitulo, style: TextStyle(fontSize: 12, color: context.cores.textoSecundario)),
+      trailing: Switch(
+        value: valor,
+        onChanged: onChanged,
+        activeThumbColor: Colors.white,
+        activeTrackColor: CoresApp.azul,
+      ),
+      onTap: () => onChanged(!valor),
+    );
+  }
+
+  Widget _acao(
+    BuildContext context, {
+    required IconData icone,
+    required String titulo,
+    required VoidCallback onTap,
+    bool perigo = false,
+  }) {
+    const vermelho = Color(0xFFC4321F);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: TileIcone(
+        icone: icone,
+        cor: perigo ? vermelho : CoresApp.cinza,
+        fundo: perigo ? const Color(0xFFFDECEA) : const Color(0xFFF1F3F8),
+      ),
+      title: Text(
+        titulo,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: perigo ? CoresApp.textoCor(context, vermelho) : context.cores.texto,
         ),
       ),
+      trailing: perigo ? null : Icon(Icons.chevron_right_rounded, color: context.cores.textoFraco),
+      onTap: onTap,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final usuario = usuarioAtual;
+    final cpf = cpfMascarado(usuario.cpf);
+
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            // CABEÇALHO AZUL
-            Container(
-              margin: const EdgeInsets.all(15),
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 25),
-              decoration: BoxDecoration(color: context.cores.cabecalho, borderRadius: BorderRadius.circular(20)),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () {
-                      if (Navigator.canPop(context)) Navigator.pop(context);
-                    },
-                    icon: const Icon(Icons.keyboard_double_arrow_left, color: Colors.white, size: 30),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                  const SizedBox(width: 15),
-                  // Foto do usuário: tocar abre câmera, galeria ou remover.
-                  const AvatarUsuario(raio: 30, editavel: true),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          usuarioAtual.nome,
-                          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              children: [
+                Text(
+                  'Perfil',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: context.cores.tituloForte),
+                ),
+                const SizedBox(height: 14),
+
+                // CARTÃO DO USUÁRIO: tocar na foto abre câmera, galeria ou remover.
+                CartaoApp(
+                  child: Row(
+                    children: [
+                      // Nó próprio para o leitor de tela anunciar "Alterar foto do perfil".
+                      Semantics(
+                        container: true,
+                        child: AvatarUsuario(
+                          raio: 32,
+                          editavel: true,
+                          fundo: CoresApp.fundoSuave(context, CoresApp.azulBorda, CoresApp.azul),
+                          corIcone: CoresApp.textoCor(context, CoresApp.azulEscuro),
                         ),
-                        const Text('Online', style: TextStyle(color: Colors.white70, fontSize: 14)),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              usuario.nome,
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.cores.texto),
+                            ),
+                            if (cpf != null)
+                              Text('CPF $cpf', style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
 
-            // CONTEÚDO DO PERFIL
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 25),
-                children: [
-                  // SECÇÃO: SOBRE MIM
-                  Text(
-                    'Sobre Mim',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _corTitulo(context)),
-                  ),
-                  const SizedBox(height: 10),
-                  _criarItemLista(context, icone: Icons.person, titulo: usuarioAtual.nome, subtitulo: 'Nome'),
-                  _criarItemLista(
-                    context,
-                    icone: Icons.mail,
-                    titulo: usuarioAtual.email ?? 'Não informado',
-                    subtitulo: 'E-mail',
-                  ),
-                  _criarItemLista(
-                    context,
-                    icone: Icons.phone,
-                    titulo: usuarioAtual.telefone ?? 'Não informado',
-                    subtitulo: 'Número de Telefone',
-                  ),
+                _secao(context, 'Dados pessoais', [
+                  _dado(context, Icons.mail_outline_rounded, 'E-mail', usuario.email ?? 'Não informado'),
+                  _dado(context, Icons.phone_outlined, 'Telefone', usuario.telefone ?? 'Não informado'),
                   // A API não guarda endereço; aparece só no modo local.
-                  if (usuarioAtual.endereco != null)
-                    _criarItemLista(
-                      context,
-                      icone: Icons.location_on,
-                      titulo: usuarioAtual.endereco!,
-                      subtitulo: 'Endereço',
-                    ),
+                  if (usuario.endereco != null) _dado(context, Icons.place_outlined, 'Endereço', usuario.endereco!),
+                ]),
 
-                  const SizedBox(height: 25),
+                // Preferências salvas no aparelho; a tela acompanha as mudanças.
+                ListenableBuilder(
+                  listenable: Preferencias.instancia,
+                  builder: (context, _) {
+                    final preferencias = Preferencias.instancia;
+                    return _secao(context, 'Preferências', [
+                      _interruptor(
+                        context,
+                        icone: Icons.dark_mode_outlined,
+                        titulo: 'Modo escuro',
+                        valor: preferencias.modoEscuro,
+                        onChanged: preferencias.definirModoEscuro,
+                      ),
+                      _interruptor(
+                        context,
+                        icone: Icons.notifications_off_outlined,
+                        titulo: 'Modo silencioso',
+                        subtitulo: preferencias.modoSilencioso
+                            ? 'Alertas de notificações ocultos'
+                            : 'Esconde contadores e destaques',
+                        valor: preferencias.modoSilencioso,
+                        onChanged: preferencias.definirModoSilencioso,
+                      ),
+                    ]);
+                  },
+                ),
 
-                  // SECÇÃO: CONFIGURAÇÕES
-                  Text(
-                    'Configurações',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _corTitulo(context)),
-                  ),
-                  const SizedBox(height: 10),
-                  _criarItemLista(context, icone: Icons.language, titulo: 'Português', subtitulo: 'Linguagem'),
-                  // Preferências salvas no aparelho; a tela acompanha as mudanças.
-                  ListenableBuilder(
-                    listenable: Preferencias.instancia,
-                    builder: (context, _) {
-                      final preferencias = Preferencias.instancia;
-                      return Column(
-                        children: [
-                          _criarItemLista(
-                            context,
-                            icone: Icons.notifications_off,
-                            titulo: 'Modo Silencioso',
-                            subtitulo: preferencias.modoSilencioso
-                                ? 'Alertas de notificações ocultos'
-                                : 'Notificações e Mensagens',
-                            isSwitch: true,
-                            switchValue: preferencias.modoSilencioso,
-                            onSwitch: preferencias.definirModoSilencioso,
-                          ),
-                          _criarItemLista(
-                            context,
-                            icone: Icons.dark_mode,
-                            titulo: 'Modo Escuro',
-                            subtitulo: preferencias.modoEscuro ? 'Tema escuro' : 'Tema claro',
-                            isSwitch: true,
-                            switchValue: preferencias.modoEscuro,
-                            onSwitch: preferencias.definirModoEscuro,
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  _criarItemLista(
+                _secao(context, 'Suporte', [
+                  _acao(
                     context,
-                    icone: Icons.help_outline,
-                    titulo: 'Ajuda',
-                    subtitulo: 'Perguntas frequentes e contatos da unidade',
+                    icone: Icons.help_outline_rounded,
+                    titulo: 'Ajuda e contatos',
                     onTap: () => Navigator.pushNamed(context, Rotas.ajuda),
                   ),
-                  _criarItemSair(context),
-
-                  const SizedBox(height: 15),
-
-                  // RODAPÉ PRIVACIDADE
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'Privacidade & Politica',
-                      style: TextStyle(fontSize: 10, color: context.cores.textoSecundario),
-                    ),
+                  _acao(
+                    context,
+                    icone: Icons.logout_rounded,
+                    titulo: 'Sair da conta',
+                    perigo: true,
+                    onTap: () => sairDaConta(context),
                   ),
-                  const SizedBox(height: 20),
-                ],
-              ),
+                ]),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: const GaspoBottomNav(currentIndex: GaspoBottomNav.perfil),
