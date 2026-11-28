@@ -7,8 +7,8 @@ import '../../servicos/agenda_service.dart';
 import '../../servicos/profissional_service.dart';
 import '../../utils/formatadores.dart';
 import '../../utils/mensagens.dart';
-import '../../widgets/campos_formulario.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/estrutura_funcionario.dart';
+import '../../widgets/visual_app.dart';
 
 /// Cadastro de Horários (Painel Admin): gera a grade de atendimento de um
 /// profissional para um dia e gerencia os horários já cadastrados.
@@ -28,6 +28,21 @@ class _CadastroHorariosTelaState extends State<CadastroHorariosTela> {
   Profissional? _profissional;
   DateTime _data = DateUtils.dateOnly(DateTime.now());
   final List<TimeOfDay> _horariosNovos = [];
+
+  /// Horários prontos para marcar com um toque (de hora em hora).
+  static const List<TimeOfDay> _sugeridos = [
+    TimeOfDay(hour: 8, minute: 0),
+    TimeOfDay(hour: 9, minute: 0),
+    TimeOfDay(hour: 10, minute: 0),
+    TimeOfDay(hour: 11, minute: 0),
+    TimeOfDay(hour: 13, minute: 0),
+    TimeOfDay(hour: 14, minute: 0),
+    TimeOfDay(hour: 15, minute: 0),
+    TimeOfDay(hour: 16, minute: 0),
+  ];
+
+  /// Dia mostrado na lista de horários cadastrados.
+  DateTime _diaLista = DateUtils.dateOnly(DateTime.now());
 
   List<Profissional> _profissionais = [];
   List<HorarioAgenda> _cadastrados = [];
@@ -111,7 +126,10 @@ class _CadastroHorariosTelaState extends State<CadastroHorariosTela> {
     try {
       await _service.gerarGrade(profissionalId: profissional.id, data: _data, horarios: novos);
       if (!mounted) return;
-      setState(() => _horariosNovos.clear());
+      setState(() {
+        _horariosNovos.clear();
+        _diaLista = _data;
+      });
       mostrarMensagem(
         context,
         ignorados == 0
@@ -174,266 +192,327 @@ class _CadastroHorariosTelaState extends State<CadastroHorariosTela> {
     }
   }
 
-  Widget _subtitulo(String texto) {
-    return Text(
-      texto,
-      style: TextStyle(fontSize: 15, color: context.cores.titulo, fontWeight: FontWeight.w600),
+  static const List<String> _diasDaSemana = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  static const List<String> _diasExtenso = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+  static const List<String> _meses = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+  ];
+
+  Future<void> _escolherData() async {
+    final hoje = DateUtils.dateOnly(DateTime.now());
+    final escolhida = await showDatePicker(
+      context: context,
+      initialDate: _data.isBefore(hoje) ? hoje : _data,
+      firstDate: hoje,
+      lastDate: hoje.add(const Duration(days: 365)),
+    );
+    if (escolhida != null && mounted) setState(() => _data = DateUtils.dateOnly(escolhida));
+  }
+
+  void _alternar(TimeOfDay hora) {
+    setState(() {
+      if (_horariosNovos.contains(hora)) {
+        _horariosNovos.remove(hora);
+      } else {
+        _horariosNovos
+          ..add(hora)
+          ..sort(compararHorarios);
+      }
+    });
+  }
+
+  // ---------- Gerar horários ----------
+
+  Widget _chipHorario(TimeOfDay hora) {
+    final selecionado = _horariosNovos.contains(hora);
+    return Semantics(
+      selected: selecionado,
+      button: true,
+      child: Material(
+        color: selecionado ? CoresApp.fundoSuave(context, CoresApp.azulClaro, CoresApp.azul) : context.cores.superficie,
+        shape: StadiumBorder(
+          side: BorderSide(color: selecionado ? CoresApp.azul : context.cores.borda, width: selecionado ? 1.6 : 1),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => _alternar(hora),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              formatarHora(hora),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: selecionado ? FontWeight.w700 : FontWeight.w500,
+                color: selecionado ? CoresApp.textoCor(context, CoresApp.azulEscuro) : context.cores.texto,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildFormulario() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _subtitulo('Nova grade'),
-        const SizedBox(height: 12),
-
-        DropdownButtonFormField<Profissional>(
-          isExpanded: true,
-          initialValue: _profissional,
-          icon: Icon(Icons.arrow_drop_down, color: context.cores.titulo),
-          decoration: decoracaoCampo(context, 'Profissional', Icons.person_outline),
-          items: _profissionais.map((profissional) {
-            return DropdownMenuItem<Profissional>(
-              value: profissional,
-              child: Text(
-                '${profissional.nome} — ${profissional.especialidade}',
-                style: const TextStyle(fontSize: 14),
-                overflow: TextOverflow.ellipsis,
+    final horarios = {..._sugeridos, ..._horariosNovos}.toList()..sort(compararHorarios);
+    final quantidade = _horariosNovos.length;
+    return CartaoApp(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Gerar horários', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.cores.texto)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<Profissional>(
+                  isExpanded: true,
+                  initialValue: _profissional,
+                  decoration: InputDecoration(
+                    labelText: 'Profissional',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: context.cores.borda),
+                    ),
+                  ),
+                  items: [
+                    for (final p in _profissionais)
+                      DropdownMenuItem(
+                        value: p,
+                        child: Text('${p.nome} — ${p.especialidade}', overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (p) => setState(() => _profissional = p),
+                ),
               ),
-            );
-          }).toList(),
-          onChanged: (profissional) => setState(() => _profissional = profissional),
-        ),
-        const SizedBox(height: 16),
-
-        CampoData(data: _data, onChanged: (data) => setState(() => _data = data)),
-        const SizedBox(height: 16),
-
-        Text(
-          'Horários',
-          style: TextStyle(fontSize: 13, color: context.cores.titulo, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final hora in _horariosNovos)
-              InputChip(
-                label: Text(formatarHora(hora)),
-                backgroundColor: context.cores.superficie,
-                side: const BorderSide(color: GaspoCores.azul),
-                deleteIconColor: GaspoCores.azul,
-                onDeleted: () => setState(() => _horariosNovos.remove(hora)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  onPressed: _escolherData,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  label: Text('${_diasDaSemana[_data.weekday - 1]}, ${formatarData(_data).substring(0, 5)}'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: context.cores.texto,
+                    side: BorderSide(color: context.cores.borda),
+                    minimumSize: const Size.fromHeight(50),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
               ),
-            ActionChip(
-              avatar: const Icon(Icons.add, color: Colors.white, size: 18),
-              label: const Text('Adicionar horário'),
-              labelStyle: const TextStyle(color: Colors.white),
-              backgroundColor: GaspoCores.azul,
-              side: BorderSide.none,
-              onPressed: _adicionarHorario,
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            children: [
+              for (final hora in horarios) _chipHorario(hora),
+              Tooltip(
+                message: 'Adicionar horário',
+                child: Material(
+                  color: context.cores.superficie,
+                  shape: StadiumBorder(side: BorderSide(color: CoresApp.azul.withValues(alpha: 0.5))),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: _adicionarHorario,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      child: Icon(Icons.add_rounded, size: 18, color: CoresApp.textoCor(context, CoresApp.azulTexto)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BotaoPrimarioApp(
+            texto: quantidade == 0
+                ? 'Gerar horários'
+                : 'Gerar $quantidade ${quantidade == 1 ? 'horário' : 'horários'}',
+            carregando: _salvando,
+            onPressed: _gerarGrade,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Horários do dia ----------
+
+  (String, Color, Color) _estilo(Disponibilidade d) => switch (d) {
+        Disponibilidade.disponivel => ('', CoresApp.verde, CoresApp.verdeClaro),
+        Disponibilidade.ocupado => (' · ocupado', CoresApp.azulTexto, CoresApp.azulClaro),
+        Disponibilidade.bloqueado => (' · bloqueado', CoresApp.cinza, const Color(0xFFF1F3F8)),
+        Disponibilidade.ausente => (' · ausente', CoresApp.laranja, CoresApp.laranjaClaro),
+      };
+
+  /// Horário cadastrado: tocar abre as opções de disponibilidade e remoção.
+  Widget _vaga(HorarioAgenda horario) {
+    final (sufixo, cor, fundo) = _estilo(horario.disponibilidade);
+    return PopupMenuButton<Object>(
+      tooltip: 'Alterar ${formatarHora(horario.horario)}',
+      onSelected: (opcao) {
+        if (opcao is Disponibilidade) {
+          _alterarDisponibilidade(horario, opcao);
+        } else {
+          _remover(horario);
+        }
+      },
+      itemBuilder: (_) => [
+        for (final d in Disponibilidade.values)
+          PopupMenuItem<Object>(
+            value: d,
+            child: Row(
+              children: [
+                Icon(Icons.circle, size: 10, color: _estilo(d).$2),
+                const SizedBox(width: 8),
+                Text(d.rotulo),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 20),
-
-        BotaoPrincipal(texto: 'Gerar grade', carregando: _salvando, onPressed: _gerarGrade),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<Object>(value: 'remover', child: Text('Remover horário')),
       ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: CoresApp.fundoSuave(context, fundo, cor),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          '${formatarHora(horario.horario)}$sufixo',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: CoresApp.textoCor(context, cor)),
+        ),
+      ),
     );
   }
 
   Widget _buildLista() {
-    final profissional = _profissional;
-    final visiveis = profissional == null
-        ? _cadastrados
-        : _cadastrados.where((h) => h.profissionalId == profissional.id).toList();
+    final doDia = _cadastrados.where((h) => DateUtils.isSameDay(h.data, _diaLista)).toList();
+    final porProfissional = <int, List<HorarioAgenda>>{};
+    for (final h in doDia) {
+      porProfissional.putIfAbsent(h.profissionalId, () => []).add(h);
+    }
+    final titulo = '${_diasExtenso[_diaLista.weekday - 1]}, ${_diaLista.day} de ${_meses[_diaLista.month - 1]}';
 
-    final itens = <Widget>[];
-    DateTime? dataAtual;
-    for (final horario in visiveis) {
-      if (dataAtual == null || !DateUtils.isSameDay(dataAtual, horario.data)) {
-        dataAtual = horario.data;
-        itens.add(Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 6),
-          child: Text(
-            MaterialLocalizations.of(context).formatFullDate(horario.data),
-            style: TextStyle(fontSize: 13, color: context.cores.textoSecundario, fontWeight: FontWeight.w600),
-          ),
-        ));
-      }
-      itens.add(_ItemHorario(
-        horario: horario,
-        mostrarProfissional: profissional == null,
-        onDisponibilidade: (nova) => _alterarDisponibilidade(horario, nova),
-        onRemover: () => _remover(horario),
-      ));
+    Widget grupo(int profissionalId, List<HorarioAgenda> horarios) {
+      final profissional = _profissionais.where((p) => p.id == profissionalId).firstOrNull;
+      final nome = profissional?.nome ?? horarios.first.nomeProfissional;
+      final livres = horarios.where((h) => h.disponibilidade == Disponibilidade.disponivel).length;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                AvatarIniciais(nome: nome, status: profissional?.status, tamanho: 32),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(nome, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+                ),
+                if (profissional?.status == StatusProfissional.ausente)
+                  const Selo(texto: 'Ausente', cor: CoresApp.laranja, fundo: CoresApp.laranjaClaro)
+                else
+                  Text(
+                    '$livres de ${horarios.length} ${horarios.length == 1 ? 'livre' : 'livres'}',
+                    style: TextStyle(fontSize: 12, color: context.cores.textoSecundario),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final h in horarios) _vaga(h)]),
+          ],
+        ),
+      );
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _subtitulo('Horários cadastrados'),
-        const SizedBox(height: 2),
-        Text(
-          profissional == null ? 'Todos os profissionais' : profissional.nome,
-          style: TextStyle(fontSize: 12, color: context.cores.textoSecundario),
+        Row(
+          children: [
+            Expanded(child: TituloSecao(titulo)),
+            IconButton(
+              tooltip: 'Dia anterior',
+              onPressed: () => setState(() => _diaLista = DateUtils.addDaysToDate(_diaLista, -1)),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              tooltip: 'Próximo dia',
+              onPressed: () => setState(() => _diaLista = DateUtils.addDaysToDate(_diaLista, 1)),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
         ),
+        const SizedBox(height: 6),
         if (_carregando)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (visiveis.isEmpty)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (porProfissional.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
+            padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
               child: Text('Nenhum horário cadastrado.', style: TextStyle(color: context.cores.textoSecundario)),
             ),
           )
         else
-          ...itens,
+          CartaoApp(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (i, entrada) in porProfissional.entries.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: context.cores.borda),
+                  grupo(entrada.key, entrada.value),
+                ],
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+        Text(
+          'Toque num horário para mudar a disponibilidade ou remover.',
+          style: TextStyle(fontSize: 12, color: context.cores.textoSecundario),
+        ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final largo = constraints.maxWidth >= 800;
-            return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const GaspoHeader(),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Cadastro de Horários',
-                    style: TextStyle(fontSize: 19, color: context.cores.titulo, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Gere a grade de atendimento de um profissional.',
-                    style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
-                  ),
-                  const SizedBox(height: 18),
-                  if (largo)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(width: 380, child: _buildFormulario()),
-                        const SizedBox(width: 32),
-                        Expanded(child: _buildLista()),
-                      ],
-                    )
-                  else ...[
-                    _buildFormulario(),
-                    Divider(color: context.cores.textoFraco, thickness: 0.8, height: 40),
-                    _buildLista(),
-                  ],
-                  const SizedBox(height: 20),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _ItemHorario extends StatelessWidget {
-  final HorarioAgenda horario;
-  final bool mostrarProfissional;
-  final ValueChanged<Disponibilidade> onDisponibilidade;
-  final VoidCallback onRemover;
-
-  const _ItemHorario({
-    required this.horario,
-    required this.mostrarProfissional,
-    required this.onDisponibilidade,
-    required this.onRemover,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = horario.disponibilidade.cor;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.only(left: 14, top: 6, bottom: 6, right: 4),
-      decoration: BoxDecoration(
-        color: context.cores.superficie,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.cores.borda),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.access_time, color: context.cores.destaque, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
+    return EstruturaFuncionario(
+      atual: SecaoFuncionario.agenda,
+      corpo: LayoutBuilder(
+        builder: (context, constraints) {
+          final largo = constraints.maxWidth >= 860;
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(largo ? 32 : 20, 20, largo ? 32 : 20, 24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  formatarHora(horario.horario),
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.cores.texto),
-                ),
-                if (mostrarProfissional)
-                  Text(
-                    horario.nomeProfissional,
-                    style: TextStyle(fontSize: 12, color: context.cores.textoSecundario),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                const CabecalhoFuncionario(titulo: 'Agenda'),
+                const SizedBox(height: 14),
+                if (largo)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 420, child: _buildFormulario()),
+                      const SizedBox(width: 24),
+                      Expanded(child: _buildLista()),
+                    ],
+                  )
+                else ...[
+                  _buildFormulario(),
+                  const SizedBox(height: 20),
+                  _buildLista(),
+                ],
               ],
             ),
-          ),
-          PopupMenuButton<Disponibilidade>(
-            tooltip: 'Alterar disponibilidade',
-            onSelected: onDisponibilidade,
-            itemBuilder: (_) => [
-              for (final d in Disponibilidade.values)
-                PopupMenuItem(
-                  value: d,
-                  child: Row(
-                    children: [
-                      Icon(Icons.circle, size: 10, color: d.cor),
-                      const SizedBox(width: 8),
-                      Text(d.rotulo),
-                    ],
-                  ),
-                ),
-            ],
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: cor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: cor),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    horario.disponibilidade.rotulo,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cor),
-                  ),
-                  Icon(Icons.arrow_drop_down, size: 18, color: cor),
-                ],
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Remover horário',
-            onPressed: onRemover,
-            icon: Icon(Icons.delete_outline, color: context.cores.textoSecundario),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

@@ -4,8 +4,10 @@ import '../../app/tema.dart';
 import '../../modelos/consulta.dart';
 import '../../servicos/consulta_service.dart';
 import '../../utils/mensagens.dart';
+import '../../utils/formatadores.dart';
 import '../../widgets/consulta_widgets.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/estrutura_funcionario.dart';
+import '../../widgets/visual_app.dart';
 
 /// Painel do funcionário: todas as consultas marcadas na unidade, com busca,
 /// filtro por status e ações para confirmar, finalizar ou cancelar.
@@ -13,12 +15,13 @@ class ConsultasMarcadasTela extends StatefulWidget {
   final ConsultaService? service;
   const ConsultasMarcadasTela({super.key, this.service});
 
+  /// Filtros da lista; o primeiro mostra o que precisa de ação.
   static const filtros = [
-    FiltroConsulta.todas,
-    FiltroConsulta('Agendadas', GaspoCores.statusAgendada, {StatusConsulta.agendada}),
+    FiltroConsulta('A confirmar', GaspoCores.statusAgendada, {StatusConsulta.agendada}),
     FiltroConsulta('Confirmadas', GaspoCores.azulCabecalho, {StatusConsulta.confirmada}),
     FiltroConsulta('Realizadas', GaspoCores.statusRealizada, {StatusConsulta.finalizada}),
     FiltroConsulta('Canceladas', GaspoCores.statusCancelada, {StatusConsulta.cancelada}),
+    FiltroConsulta.todas,
   ];
 
   @override
@@ -28,7 +31,7 @@ class ConsultasMarcadasTela extends StatefulWidget {
 class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
   late final ConsultaService _service = widget.service ?? ConsultaService.instancia;
   final _busca = TextEditingController();
-  FiltroConsulta _filtro = FiltroConsulta.todas;
+  FiltroConsulta _filtro = ConsultasMarcadasTela.filtros.first;
   List<Consulta>? _consultas;
   String? _erro;
 
@@ -62,6 +65,7 @@ class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
     final termo = _busca.text.trim().toLowerCase();
     if (termo.isEmpty) return true;
     return c.nomeProfissional.toLowerCase().contains(termo) ||
+        (c.nomePaciente?.toLowerCase().contains(termo) ?? false) ||
         (c.especialidadeProfissional?.toLowerCase().contains(termo) ?? false);
   }
 
@@ -112,7 +116,7 @@ class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.cores.superficie,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -186,37 +190,171 @@ class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
     );
   }
 
+  static const List<String> _diasDaSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+  static const List<String> _meses = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+  ];
+
+  String _grupo(DateTime data) {
+    final hoje = DateUtils.dateOnly(DateTime.now());
+    final dia = DateUtils.dateOnly(data);
+    final semana = _diasDaSemana[dia.weekday - 1];
+    if (dia == hoje) return 'Hoje · $semana, ${dia.day}';
+    if (dia == DateUtils.addDaysToDate(hoje, 1)) return 'Amanhã · $semana, ${dia.day}';
+    final ano = dia.year == hoje.year ? '' : ' de ${dia.year}';
+    return '$semana, ${dia.day} de ${_meses[dia.month - 1]}$ano';
+  }
+
   Widget _campoBusca() {
     return TextField(
       controller: _busca,
       onChanged: (_) => setState(() {}),
       textInputAction: TextInputAction.search,
+      style: TextStyle(fontSize: 15, color: context.cores.texto),
       decoration: InputDecoration(
-        hintText: 'Buscar por profissional ou especialidade',
-        hintStyle: TextStyle(fontSize: 14, color: context.cores.textoFraco),
-        prefixIcon: Icon(Icons.search, color: context.cores.destaque),
+        hintText: 'Paciente ou profissional',
+        hintStyle: TextStyle(color: context.cores.textoFraco),
+        prefixIcon: Icon(Icons.search_rounded, color: context.cores.textoSecundario),
         suffixIcon: _busca.text.isEmpty
             ? null
             : IconButton(
                 tooltip: 'Limpar busca',
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close_rounded),
                 onPressed: () => setState(_busca.clear),
               ),
         filled: true,
         fillColor: context.cores.superficie,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(color: context.cores.borda),
-        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: context.cores.borda)),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: context.cores.borda),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: const BorderSide(color: GaspoCores.azul, width: 1.5),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: CoresApp.azul, width: 2),
         ),
+      ),
+    );
+  }
+
+  Widget _filtros() {
+    final consultas = _consultas ?? const <Consulta>[];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final filtro in ConsultasMarcadasTela.filtros)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChipFiltro(
+                // O primeiro filtro mostra quantas esperam confirmação.
+                rotulo: filtro == ConsultasMarcadasTela.filtros.first
+                    ? '${filtro.rotulo} · ${consultas.where(filtro.aceita).length}'
+                    : filtro.rotulo,
+                selecionado: _filtro == filtro,
+                onTap: () => setState(() => _filtro = filtro),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cartao(Consulta consulta) {
+    final emAberto = consulta.status == StatusConsulta.agendada || consulta.status == StatusConsulta.confirmada;
+    final especialidade = consulta.especialidadeProfissional;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: CartaoApp(
+        onTap: () => _abrirDetalhes(consulta),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        consulta.nomePaciente ?? 'Paciente',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto),
+                      ),
+                      Text(
+                        [consulta.nomeProfissional, ?especialidade].join(' · '),
+                        style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  formatarHora(TimeOfDay.fromDateTime(consulta.dataHora)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.cores.tituloForte),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: SeloConsulta(status: consulta.status)),
+            if (emAberto) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (consulta.status == StatusConsulta.agendada) ...[
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _alterarStatus(consulta, StatusConsulta.confirmada),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: CoresApp.azul,
+                          minimumSize: const Size.fromHeight(42),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Confirmar'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _alterarStatus(consulta, StatusConsulta.finalizada),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.cores.texto,
+                        side: BorderSide(color: context.cores.borda),
+                        minimumSize: const Size.fromHeight(42),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Finalizar'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Cancelar fica no menu e sempre pede confirmação.
+                  PopupMenuButton<String>(
+                    tooltip: 'Mais ações',
+                    icon: Icon(Icons.more_vert_rounded, color: context.cores.textoSecundario),
+                    onSelected: (acao) => acao == 'cancelar'
+                        ? _alterarStatus(consulta, StatusConsulta.cancelada)
+                        : _abrirDetalhes(consulta),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'detalhes', child: Text('Ver detalhes')),
+                      PopupMenuItem(value: 'cancelar', child: Text('Cancelar consulta')),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _vazio(String mensagem) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Center(
+        child: Text(mensagem, textAlign: TextAlign.center, style: TextStyle(color: context.cores.textoSecundario)),
       ),
     );
   }
@@ -225,7 +363,7 @@ class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
     if (_erro != null) {
       return Column(
         children: [
-          ListaConsultasVazia(mensagem: _erro!),
+          _vazio(_erro!),
           TextButton(onPressed: _carregar, child: const Text('Tentar novamente')),
         ],
       );
@@ -237,61 +375,52 @@ class _ConsultasMarcadasTelaState extends State<ConsultasMarcadasTela> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    final visiveis =
-        consultas.where((c) => _filtro.aceita(c) && _correspondeBusca(c)).toList();
-    if (visiveis.isEmpty) {
-      return const ListaConsultasVazia(mensagem: 'Nenhuma consulta encontrada.');
+    final visiveis = consultas.where((c) => _filtro.aceita(c) && _correspondeBusca(c)).toList();
+    if (visiveis.isEmpty) return _vazio('Nenhuma consulta encontrada.');
+
+    // Encerradas: da mais recente; em aberto: da mais próxima.
+    final encerradas = _filtro.status.isNotEmpty &&
+        _filtro.status.every((s) => s == StatusConsulta.finalizada || s == StatusConsulta.cancelada);
+    visiveis.sort((a, b) => encerradas ? b.dataHora.compareTo(a.dataHora) : a.dataHora.compareTo(b.dataHora));
+
+    final grupos = <String, List<Consulta>>{};
+    for (final c in visiveis) {
+      grupos.putIfAbsent(_grupo(c.dataHora), () => []).add(c);
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final consulta in visiveis)
-          CartaoConsulta(consulta: consulta, onTap: () => _abrirDetalhes(consulta)),
+        for (final MapEntry(key: titulo, value: itens) in grupos.entries) ...[
+          Padding(padding: const EdgeInsets.only(top: 6, bottom: 10), child: TituloSecao(titulo)),
+          for (final c in itens) _cartao(c),
+        ],
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _carregar,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const GaspoHeader(padding: EdgeInsets.only(top: 16, bottom: 8)),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Consultas',
-                      style: TextStyle(
-                        fontSize: 19,
-                        color: context.cores.titulo,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Acompanhe e atualize o status das consultas marcadas',
-                      style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
-                    ),
-                    const SizedBox(height: 16),
-                    _campoBusca(),
-                    const SizedBox(height: 12),
-                    BarraFiltrosConsulta(
-                      filtros: ConsultasMarcadasTela.filtros,
-                      selecionado: _filtro,
-                      onSelecionar: (f) => setState(() => _filtro = f),
-                    ),
-                    const SizedBox(height: 24),
-                    _conteudo(),
-                  ],
-                ),
+    return EstruturaFuncionario(
+      atual: SecaoFuncionario.consultas,
+      corpo: RefreshIndicator(
+        onRefresh: _carregar,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CabecalhoFuncionario(titulo: 'Consultas'),
+                  const SizedBox(height: 14),
+                  _campoBusca(),
+                  const SizedBox(height: 12),
+                  _filtros(),
+                  const SizedBox(height: 16),
+                  _conteudo(),
+                ],
               ),
             ),
           ),

@@ -84,10 +84,11 @@ void main() {
     _usarServicoNovo();
     await _abrir(tester, const PainelFuncionarioTela());
 
-    await _tocar(tester, find.text('Médicos'));
+    // No celular, Médicos fica na aba "Mais".
+    await _tocar(tester, find.text('Mais'));
     expect(find.text('Dr. Matheus Castro'), findsOneWidget);
 
-    await _tocar(tester, find.text('Cadastrar médico'));
+    await _tocar(tester, find.text('Novo médico'));
     expect(find.text('Novo médico'), findsOneWidget);
 
     // Obrigatórios vazios.
@@ -129,8 +130,8 @@ void main() {
       const DadosProfissional(nome: 'Dr. Matheus Castro', especialidade: 'Clínico Geral', email: 'matheus@gaspo.com'),
     );
     await _abrir(tester, const PainelFuncionarioTela());
-    await _tocar(tester, find.text('Médicos'));
-    await _tocar(tester, find.text('Cadastrar médico'));
+    await _tocar(tester, find.text('Mais'));
+    await _tocar(tester, find.text('Novo médico'));
 
     await tester.enterText(_campo('Nome completo *'), 'Dr. Outro');
     await tester.enterText(_campo('Especialidade *'), 'Pediatra');
@@ -145,23 +146,24 @@ void main() {
   testWidgets('edita, muda o status e remove um médico', (tester) async {
     _usarServicoNovo();
     await _abrir(tester, const PainelFuncionarioTela());
-    await _tocar(tester, find.text('Médicos'));
+    await _tocar(tester, find.text('Mais'));
 
     // Editar o Dr. Bruno Almeida (1º em ordem alfabética: "Dr." vem antes de "Dra.").
-    await _tocar(tester, find.byTooltip('Editar médico').first);
+    await _tocar(tester, find.byTooltip('Editar ou remover Dr. Bruno Almeida'));
+    await _tocar(tester, find.text('Editar médico'));
     expect(find.text('Editar médico'), findsOneWidget);
     await tester.enterText(_campo('Especialidade *'), 'Ortopedia e Traumatologia');
     await _tocar(tester, find.text('Salvar alterações'));
     expect(find.text('Dados de Dr. Bruno Almeida atualizados.'), findsOneWidget);
     expect(find.text('Ortopedia e Traumatologia'), findsOneWidget);
 
-    // Status: Ausente → Presente.
-    await _tocar(tester, find.text('Ausente'));
-    await _tocar(tester, find.text('Presente').last);
+    // Status: Ausente → Presente, direto na linha do médico (a primeira).
+    await _tocar(tester, find.text('Presente').first);
     expect((await _service.buscarPorId(3))!.status, StatusProfissional.presente);
 
     // Remover.
-    await _tocar(tester, find.byTooltip('Remover médico').first);
+    await _tocar(tester, find.byTooltip('Editar ou remover Dr. Bruno Almeida'));
+    await _tocar(tester, find.text('Remover médico'));
     await _tocar(tester, find.text('Remover'));
     expect(find.text('Dr. Bruno Almeida'), findsNothing);
     expect(await _service.buscarPorId(3), isNull);

@@ -25,6 +25,9 @@ class Consulta {
   final String? nomeUnidade;
   final String? enderecoUnidade;
 
+  /// Nome do paciente (a API envia; usado no painel do funcionário).
+  final String? nomePaciente;
+
   const Consulta({
     required this.id,
     required this.dataHora,
@@ -34,6 +37,7 @@ class Consulta {
     this.especialidadeProfissional,
     this.nomeUnidade,
     this.enderecoUnidade,
+    this.nomePaciente,
   });
 
   Consulta copyWith({StatusConsulta? status}) {
@@ -46,6 +50,7 @@ class Consulta {
       especialidadeProfissional: especialidadeProfissional,
       nomeUnidade: nomeUnidade,
       enderecoUnidade: enderecoUnidade,
+      nomePaciente: nomePaciente,
     );
   }
 
@@ -59,6 +64,7 @@ class Consulta {
       especialidadeProfissional: json['especialidadeProfissional'] as String?,
       nomeUnidade: json['nomeUnidade'] as String?,
       enderecoUnidade: json['enderecoUnidade'] as String?,
+      nomePaciente: json['nomePaciente'] as String?,
     );
   }
 

@@ -115,15 +115,20 @@ void main() {
   testWidgets('Consultas Marcadas busca e confirma uma consulta', (tester) async {
     await _abrir(tester, ConsultasMarcadasTela(service: await _servicoComConsultas()));
 
+    // Abre em "A confirmar": só a consulta agendada.
+    expect(find.text('A confirmar · 1'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'matheus');
     await tester.pumpAndSettle();
-    expect(find.text('Dr. Matheus Castro'), findsOneWidget);
-    expect(find.text('REALIZADA'), findsNothing);
+    expect(find.textContaining('Dr. Matheus Castro'), findsOneWidget);
+    expect(find.text('Agendada'), findsOneWidget);
+    expect(find.text('Realizada'), findsNothing);
 
-    await tester.tap(find.text('Dr. Matheus Castro'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirmar'));
+    expect(find.text('A confirmar · 0'), findsOneWidget);
+
+    await tester.tap(find.text('Confirmadas'));
     await tester.pumpAndSettle();
-    expect(find.text('CONFIRMADA'), findsOneWidget);
+    expect(find.text('Confirmada'), findsOneWidget);
   });
 }

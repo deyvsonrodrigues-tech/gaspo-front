@@ -115,7 +115,7 @@ void main() {
     _usarServicoNovo();
     await _abrir(tester, const PainelFuncionarioTela());
 
-    await _tocar(tester, find.text('Avisos'));
+    await _tocar(tester, find.text('Avisos ativos'));
     expect(find.text('Avisos Publicados'), findsOneWidget);
     expect(find.text('Dengue'), findsOneWidget);
 

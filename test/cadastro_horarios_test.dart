@@ -9,6 +9,8 @@ import 'package:gaspo_front/modelos/agenda.dart';
 import 'package:gaspo_front/servicos/agenda_service.dart';
 import 'package:gaspo_front/telas/admin/cadastro_horarios_tela.dart';
 import 'package:gaspo_front/telas/autenticacao/splash_tela.dart';
+import 'package:gaspo_front/widgets/visual_app.dart';
+import 'package:gaspo_front/telas/admin/painel_funcionario_tela.dart';
 
 void _usarTelaCelular(WidgetTester tester) {
   tester.view.physicalSize = const Size(1170, 2532);
@@ -38,15 +40,15 @@ Future<void> _selecionarProfissional(WidgetTester tester, String nome) async {
 
 /// Abre o relógio e confirma o horário sugerido.
 Future<void> _adicionarHorarioSugerido(WidgetTester tester) async {
-  await tester.tap(find.text('Adicionar horário'));
+  await tester.tap(find.byTooltip('Adicionar horário'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
 }
 
 Future<void> _gerarGrade(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Gerar grade'));
-  await tester.tap(find.text('Gerar grade'));
+  await tester.ensureVisible(find.byType(BotaoPrimarioApp));
+  await tester.tap(find.byType(BotaoPrimarioApp));
   await tester.pumpAndSettle();
 }
 
@@ -65,11 +67,11 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Senha'), 'segredo');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Entrar'));
     await tester.pumpAndSettle();
-    expect(find.text('Painel do Funcionário'), findsOneWidget);
+    expect(find.byType(PainelFuncionarioTela), findsOneWidget);
 
-    await tester.tap(find.text('Cadastro de Horários'));
+    await tester.tap(find.text('Agenda'));
     await tester.pumpAndSettle();
-    expect(find.text('Gere a grade de atendimento de um profissional.'), findsOneWidget);
+    expect(find.byType(CadastroHorariosTela), findsOneWidget);
   });
 
   testWidgets('Gera a grade e não duplica horários do mesmo dia', (tester) async {
@@ -116,16 +118,19 @@ void main() {
       horarios: const [TimeOfDay(hour: 14, minute: 0)],
     );
     await _abrirTela(tester, service);
-    expect(find.text('14:00'), findsOneWidget);
+    expect(find.byTooltip('Alterar 14:00'), findsOneWidget);
     expect(find.text('Dra. Olivia Silva'), findsOneWidget);
 
-    await tester.tap(find.text('Disponível'));
+    await tester.tap(find.byTooltip('Alterar 14:00'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bloqueado').last);
     await tester.pumpAndSettle();
     expect((await service.listar()).single.disponibilidade, Disponibilidade.bloqueado);
+    expect(find.text('14:00 · bloqueado'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Remover horário'));
+    await tester.tap(find.byTooltip('Alterar 14:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover horário'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remover'));
     await tester.pumpAndSettle();
