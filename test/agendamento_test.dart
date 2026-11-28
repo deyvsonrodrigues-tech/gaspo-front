@@ -148,14 +148,14 @@ void main() {
       expect(find.text('Tarde'), findsOneWidget);
       expect(find.text('09:00'), findsOneWidget);
       expect(find.text('14:00'), findsOneWidget);
-      expect(find.text('Confirmar'), findsNothing);
+      expect(find.text('Confirmar agendamento'), findsNothing);
 
       await tester.ensureVisible(find.text('09:00'));
       await tester.tap(find.text('09:00'));
       await tester.pumpAndSettle();
       expect(find.textContaining('às 09:00'), findsOneWidget);
 
-      await tester.tap(find.text('Confirmar'));
+      await tester.tap(find.text('Confirmar agendamento'));
       await tester.pumpAndSettle();
       expect(find.text('Consulta agendada!'), findsOneWidget);
 
@@ -175,20 +175,22 @@ void main() {
         AgendamentoTela(service: consultas, profissionalInicial: _matheus, horarioInicial: tarde),
       );
       expect(find.textContaining('às 14:00'), findsOneWidget);
-      expect(find.text('Confirmar'), findsOneWidget);
+      expect(find.text('Confirmar agendamento'), findsOneWidget);
     });
 
     testWidgets('trocar a especialidade tira o profissional que não combina', (tester) async {
       await _abrir(tester, AgendamentoTela(service: consultas, profissionalInicial: _matheus));
-      expect(find.text('Dia'), findsOneWidget);
+      expect(find.text('Outra data'), findsOneWidget);
 
+      await tester.tap(find.text('Trocar'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Dentista'));
       await tester.tap(find.text('Dentista'));
       await tester.pumpAndSettle();
 
       expect(find.text('Dr. Jonathan Figueredo'), findsOneWidget);
       expect(find.text('Dr. Matheus Castro'), findsNothing);
-      expect(find.text('Dia'), findsNothing);
+      expect(find.text('Outra data'), findsNothing);
     });
 
     testWidgets('sem vagas na faixa, "Outra data" encontra o dia', (tester) async {
@@ -220,7 +222,7 @@ void main() {
 
       await tester.tap(find.text('Agendar'));
       await tester.pumpAndSettle();
-      expect(find.text('Escolha o profissional, o dia e o horário.'), findsOneWidget);
+      expect(find.byType(AgendamentoTela), findsOneWidget);
 
       await tester.tap(find.text('Início'));
       await tester.pumpAndSettle();
@@ -231,9 +233,9 @@ void main() {
       await tester.tap(find.text('Agendar consulta'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Escolha o profissional, o dia e o horário.'), findsOneWidget);
+      expect(find.byType(AgendamentoTela), findsOneWidget);
       // O profissional do perfil já vem escolhido (a seção Dia só aparece com ele).
-      expect(find.text('Dia'), findsOneWidget);
+      expect(find.text('Outra data'), findsOneWidget);
     });
   });
 }

@@ -123,9 +123,9 @@ void main() {
 
       await tester.tap(find.text('Dr. Bruno Almeida'));
       await tester.pumpAndSettle();
-      expect(find.text('AUSENTE'), findsOneWidget);
+      expect(find.text('Ausente hoje'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.keyboard_double_arrow_left));
+      await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();
       expect(find.text('Dra. Olivia Silva'), findsOneWidget);
     });

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../app/rotas.dart';
+import '../app/tema.dart';
 import '../servicos/notificacao_service.dart';
 import '../servicos/preferencias.dart';
 
 /// Sino do cabeçalho do Início, com o número de notificações não lidas.
 /// No Modo Silencioso o contador some.
 class SinoNotificacoes extends StatefulWidget {
-  const SinoNotificacoes({super.key});
+  /// Sobre fundo claro (cartão branco) em vez do cabeçalho azul.
+  final bool fundoClaro;
+
+  const SinoNotificacoes({super.key, this.fundoClaro = false});
 
   @override
   State<SinoNotificacoes> createState() => _SinoNotificacoesState();
@@ -45,38 +49,51 @@ class _SinoNotificacoesState extends State<SinoNotificacoes> {
           button: true,
           label: mostrarContador ? 'Notificações, $_naoLidas não lidas' : 'Notificações',
           excludeSemantics: true,
-          child: InkWell(
-            onTap: _abrir,
-            borderRadius: BorderRadius.circular(8),
-            child: Column(
-              children: [
-                Stack(
+          child: Material(
+            color: widget.fundoClaro ? context.cores.superficie : Colors.white.withValues(alpha: 0.14),
+            shape: CircleBorder(
+              side: BorderSide(color: widget.fundoClaro ? context.cores.borda : Colors.white.withValues(alpha: 0.25)),
+            ),
+            child: InkWell(
+              onTap: _abrir,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
                   clipBehavior: Clip.none,
+                  alignment: Alignment.center,
                   children: [
                     Icon(
                       silencioso ? Icons.notifications_off_outlined : Icons.notifications_none,
-                      color: Colors.white,
-                      size: 26,
+                      color: widget.fundoClaro ? context.cores.texto : Colors.white,
+                      size: 22,
                     ),
                     if (mostrarContador)
                       Positioned(
-                        right: -2,
-                        top: -2,
+                        right: 6,
+                        top: 6,
                         child: Container(
-                          padding: const EdgeInsets.all(2),
-                          constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                          decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD92D20),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: widget.fundoClaro ? context.cores.superficie : const Color(0xFF203A86),
+                              width: 2,
+                            ),
+                          ),
+                          alignment: Alignment.center,
                           child: Text(
                             _naoLidas > 9 ? '9+' : '$_naoLidas',
-                            textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ),
                   ],
                 ),
-                const Text('Notificações', style: TextStyle(color: Colors.white, fontSize: 9)),
-              ],
+              ),
             ),
           ),
         );

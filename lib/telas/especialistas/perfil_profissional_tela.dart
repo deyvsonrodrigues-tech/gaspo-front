@@ -8,15 +8,12 @@ import '../../modelos/profissional.dart';
 import '../../servicos/avaliacao_service.dart';
 import '../../servicos/consulta_service.dart';
 import '../../utils/formatadores.dart';
-import '../../widgets/avaliacao_widgets.dart';
-import '../../widgets/campos_formulario.dart';
-import '../../widgets/gaspo_bottom_nav.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/visual_app.dart';
 import '../agendamento/agendamento_tela.dart';
 import '../avaliacao/avaliacao_profissional_tela.dart';
 
-/// Perfil do Profissional: dados, local de atendimento, próximos horários
-/// livres e avaliações dos pacientes.
+/// Perfil do Profissional: dados, disponibilidade, próximos horários livres,
+/// local de atendimento e avaliações dos pacientes.
 class PerfilProfissionalTela extends StatefulWidget {
   final Profissional profissional;
 
@@ -38,7 +35,11 @@ class PerfilProfissionalTela extends StatefulWidget {
 class _PerfilProfissionalTelaState extends State<PerfilProfissionalTela> {
   static const int _diasDeBusca = 7;
   static const int _maximoHorarios = 8;
-  static const List<String> _diasDaSemana = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  static const List<String> _diasDaSemana = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+  static const List<String> _meses = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+  ];
 
   late final ConsultaService _consultas = widget.consultaService ?? ConsultaService.instancia;
   late final AvaliacaoService _avaliacoesService = widget.avaliacaoService ?? AvaliacaoService.instancia;
@@ -91,10 +92,7 @@ class _PerfilProfissionalTelaState extends State<PerfilProfissionalTela> {
   DateTime _dataHora(HorarioAgenda h) =>
       DateTime(h.data.year, h.data.month, h.data.day, h.horario.hour, h.horario.minute);
 
-  String _rotuloHorario(HorarioAgenda h) {
-    final dia = _diasDaSemana[h.data.weekday - 1];
-    return '$dia ${formatarData(h.data).substring(0, 5)} · ${formatarHora(h.horario)}';
-  }
+  String _diaPorExtenso(DateTime dia) => '${_diasDaSemana[dia.weekday - 1]}, ${dia.day} de ${_meses[dia.month - 1]}';
 
   Future<void> _agendar({HorarioAgenda? horario}) async {
     await Navigator.pushNamed(
@@ -118,244 +116,261 @@ class _PerfilProfissionalTelaState extends State<PerfilProfissionalTela> {
   /// exemplo da lista de especialistas (a API não envia nota pronta).
   String get _resumoNota {
     final media = mediaDasNotas(_avaliacoes);
-    if (media == null) return _profissional.notaFormatada;
-    final total = _avaliacoes.length;
-    return '${media.toStringAsFixed(1)} ($total ${total == 1 ? 'avaliação' : 'avaliações'})';
+    final (nota, total) = media == null
+        ? (_profissional.nota, _profissional.totalAvaliacoes)
+        : (media, _avaliacoes.length);
+    if (total == 0) return 'Sem avaliações';
+    return '${nota.toStringAsFixed(1).replaceAll('.', ',')} · $total ${total == 1 ? 'avaliação' : 'avaliações'}';
   }
 
-  Widget _secao(String titulo) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 28, bottom: 12),
-      child: Text(
-        titulo,
-        style: TextStyle(fontSize: 15, color: context.cores.titulo, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
+  (String, Color, Color) get _seloStatus => switch (_profissional.status) {
+        StatusProfissional.presente => ('Presente agora', CoresApp.verde, CoresApp.verdeClaro),
+        StatusProfissional.ocupado => ('Ocupado agora', CoresApp.laranja, CoresApp.laranjaClaro),
+        StatusProfissional.ausente => ('Ausente hoje', CoresApp.cinza, const Color(0xFFF1F3F8)),
+      };
 
-  /// Material (e não Container com cor) para o efeito de toque dos itens aparecer.
-  Widget _cartao({required Widget child}) {
-    return SizedBox(
-      width: double.infinity,
-      child: Material(
-        color: context.cores.superficie,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: context.cores.borda),
-        ),
-        child: child,
-      ),
-    );
-  }
+  // ---------- Partes da tela ----------
 
-  Widget _buildCabecalho() {
-    // Cor da bolinha e da borda baseada no status
-    final corStatus = _profissional.status.cor;
-
+  Widget _cabecalho() {
+    final (status, cor, fundo) = _seloStatus;
     return Column(
       children: [
-        // Foto do Profissional
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: corStatus, width: 3),
-          ),
-          child: CircleAvatar(
-            radius: 50,
-            backgroundColor: Colors.blueGrey[100],
-            child: const Icon(Icons.person, size: 60, color: Colors.blueGrey),
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        // Nome do Profissional
+        AvatarIniciais(nome: _profissional.nome, status: _profissional.status, tamanho: 88),
+        const SizedBox(height: 12),
         Text(
           _profissional.nome,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: context.cores.titulo,
-          ),
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: context.cores.tituloForte),
         ),
-
-        const SizedBox(height: 6),
-
-        // Especialidade
+        const SizedBox(height: 2),
         Text(
           _profissional.especialidade,
-          style: TextStyle(
-            fontSize: 16,
-            color: context.cores.textoSecundario,
-            fontWeight: FontWeight.w500,
-          ),
+          style: TextStyle(fontSize: 15, color: context.cores.textoSecundario),
         ),
-
-        const SizedBox(height: 12),
-
-        // Nota
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            const Icon(Icons.star, color: Colors.amber, size: 18),
-            const SizedBox(width: 4),
-            Text(_resumoNota, style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+            Selo(texto: status, cor: cor, fundo: fundo, ponto: true),
+            Selo(
+              texto: _resumoNota,
+              cor: context.cores.texto,
+              fundo: const Color(0xFFF1F3F8),
+              icone: const Icon(Icons.star_rounded, size: 15, color: Color(0xFFF5A524)),
+            ),
           ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Badge / Tag de Status
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: corStatus.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: corStatus),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: corStatus,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _profissional.status.rotulo.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: corStatus,
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );
   }
 
-  Widget _buildAtendimento() {
-    final unidade = _profissional.unidade;
-    final email = _profissional.email;
-    final telefone = _profissional.telefone;
+  Widget _tituloCartao(String titulo, {String? acao, VoidCallback? onAcao}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(titulo, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+        ),
+        if (acao != null)
+          TextButton(
+            onPressed: onAcao,
+            style: TextButton.styleFrom(
+              foregroundColor: CoresApp.textoCor(context, CoresApp.azulTexto),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(44, 36),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            child: Text(acao),
+          ),
+      ],
+    );
+  }
 
-    if (unidade == null && email == null && telefone == null) {
-      return Text(
-        'Informações de atendimento não cadastradas.',
+  Widget _cartaoHorarios() {
+    final Widget conteudo;
+    if (_carregando) {
+      conteudo = const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()));
+    } else if (_erro) {
+      conteudo = TextButton.icon(
+        onPressed: _carregar,
+        icon: const Icon(Icons.refresh),
+        label: const Text('Não foi possível carregar. Tentar de novo'),
+      );
+    } else if (_horarios.isEmpty) {
+      conteudo = Text(
+        'Sem horários livres nos próximos $_diasDeBusca dias.',
         style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
       );
-    }
-
-    return _cartao(
-      child: Column(
+    } else {
+      // Horários agrupados por dia, em grade de 4.
+      final porDia = <DateTime, List<HorarioAgenda>>{};
+      for (final h in _horarios) {
+        porDia.putIfAbsent(DateUtils.dateOnly(h.data), () => []).add(h);
+      }
+      conteudo = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (unidade != null)
-            ListTile(
-              leading: Icon(Icons.local_hospital_outlined, color: context.cores.destaque),
-              title: Text(unidade.nome ?? 'Unidade de Saúde', style: const TextStyle(fontSize: 14)),
-              subtitle: Text(
-                [unidade.endereco, ?unidade.horarioFuncionamento].join('\n'),
-                style: const TextStyle(fontSize: 12),
-              ),
-              isThreeLine: unidade.horarioFuncionamento != null,
-              trailing: Icon(Icons.chevron_right, color: context.cores.destaque),
-              onTap: () => Navigator.pushNamed(context, Rotas.localizacao),
+          for (final MapEntry(key: dia, value: horarios) in porDia.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Text(_diaPorExtenso(dia), style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
             ),
-          if (email != null)
-            ListTile(
-              leading: Icon(Icons.mail_outline, color: context.cores.destaque),
-              title: Text(email, style: const TextStyle(fontSize: 14)),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2,
+              children: [
+                for (final horario in horarios)
+                  OutlinedButton(
+                    onPressed: () => _agendar(horario: horario),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: context.cores.texto,
+                      side: BorderSide(color: context.cores.borda),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    child: Text(formatarHora(horario.horario)),
+                  ),
+              ],
             ),
-          if (telefone != null)
-            ListTile(
-              leading: Icon(Icons.phone_outlined, color: context.cores.destaque),
-              title: Text(telefone, style: const TextStyle(fontSize: 14)),
-            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
+    return CartaoApp(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _tituloCartao('Próximos horários livres', acao: 'Ver agenda', onAcao: () => _agendar()),
+          Padding(padding: const EdgeInsets.only(right: 8), child: conteudo),
         ],
       ),
     );
   }
 
-  Widget _buildHorarios() {
-    if (_horarios.isEmpty) {
-      return Text(
-        'Sem horários livres nos próximos 7 dias.',
-        style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
-      );
-    }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final horario in _horarios)
-          ActionChip(
-            label: Text(_rotuloHorario(horario)),
-            labelStyle: TextStyle(color: context.cores.destaque, fontWeight: FontWeight.w600),
-            backgroundColor: context.cores.superficie,
-            side: const BorderSide(color: GaspoCores.azul),
-            tooltip: 'Agendar neste horário',
-            onPressed: () => _agendar(horario: horario),
-          ),
-      ],
+  Widget _linhaInfo(IconData icone, Color cor, Color fundo, String titulo, String texto, {VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            TileIcone(icone: icone, cor: cor, fundo: fundo),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+                  Text(texto, style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+                ],
+              ),
+            ),
+            if (onTap != null) Icon(Icons.chevron_right_rounded, color: context.cores.textoFraco),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildAvaliacoes() {
-    if (_avaliacoes.isEmpty) {
+  Widget _cartaoAtendimento() {
+    final unidade = _profissional.unidade;
+    final contato = [?_profissional.email, ?_profissional.telefone];
+    if (unidade == null && contato.isEmpty) {
       return Text(
-        'Ainda não há avaliações deste profissional.',
+        'Informações de atendimento não cadastradas.',
         style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
       );
     }
-    return Column(
-      children: [
-        for (final avaliacao in _avaliacoes)
+    final linhas = [
+      if (unidade != null)
+        _linhaInfo(
+          Icons.place_outlined,
+          CoresApp.ciano,
+          CoresApp.cianoClaro,
+          unidade.nome ?? 'Unidade de Saúde',
+          [unidade.endereco, ?unidade.horarioFuncionamento].join(' · '),
+          onTap: () => Navigator.pushNamed(context, Rotas.localizacao),
+        ),
+      if (contato.isNotEmpty)
+        _linhaInfo(Icons.mail_outline_rounded, CoresApp.azulTexto, CoresApp.azulClaro, 'Contato', contato.join(' · ')),
+    ];
+    return CartaoApp(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final (i, linha) in linhas.indexed) ...[
+            if (i > 0) Divider(height: 1, color: context.cores.borda),
+            linha,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _cartaoAvaliacoes() {
+    return CartaoApp(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _tituloCartao('Avaliações', acao: 'Avaliar', onAcao: _avaliar),
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _cartao(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        for (var i = 0; i < 5; i++)
-                          Icon(
-                            Icons.star,
-                            size: 16,
-                            color: i < avaliacao.nota ? GaspoCores.estrelaAtiva : context.cores.estrelaInativa,
-                          ),
-                        const Spacer(),
-                        Text(
-                          formatarData(avaliacao.dataAvaliacao),
-                          style: TextStyle(fontSize: 12, color: context.cores.textoFraco),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      avaliacao.nomePaciente ?? 'Paciente',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.cores.texto),
-                    ),
-                    if (avaliacao.comentario != null) ...[
-                      const SizedBox(height: 4),
-                      Text(avaliacao.comentario!, style: TextStyle(fontSize: 13, color: context.cores.texto)),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            padding: const EdgeInsets.only(right: 8),
+            child: _carregando || _erro
+                ? const SizedBox.shrink()
+                : _avaliacoes.isEmpty
+                    ? Text(
+                        'Ainda não há avaliações deste profissional.',
+                        style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (i, avaliacao) in _avaliacoes.indexed) ...[
+                            if (i > 0) Divider(height: 24, color: context.cores.borda),
+                            _avaliacao(avaliacao),
+                          ],
+                        ],
+                      ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _avaliacao(Avaliacao avaliacao) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 5; i++)
+              Icon(
+                Icons.star_rounded,
+                size: 16,
+                color: i < avaliacao.nota ? const Color(0xFFF5A524) : context.cores.estrelaInativa,
+              ),
+            const Spacer(),
+            Text(formatarData(avaliacao.dataAvaliacao), style: TextStyle(fontSize: 12, color: context.cores.textoFraco)),
+          ],
+        ),
+        if (avaliacao.comentario != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            '“${avaliacao.comentario!}”',
+            style: TextStyle(fontSize: 14, height: 1.45, color: context.cores.texto),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Text(avaliacao.nomePaciente ?? 'Paciente', style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
       ],
     );
   }
@@ -364,48 +379,53 @@ class _PerfilProfissionalTelaState extends State<PerfilProfissionalTela> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                const BarraTopoApp(titulo: 'Profissional'),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _cabecalho(),
+                        const SizedBox(height: 20),
+                        _cartaoHorarios(),
+                        const SizedBox(height: 14),
+                        _cartaoAtendimento(),
+                        const SizedBox(height: 14),
+                        _cartaoAvaliacoes(),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.cores.superficie,
+          border: Border(top: BorderSide(color: context.cores.borda)),
+        ),
+        child: SafeArea(
+          top: false,
           child: Center(
+            heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const GaspoHeader(),
-                  const SizedBox(height: 20),
-                  Center(child: _buildCabecalho()),
-                  const SizedBox(height: 24),
-
-                  BotaoPrincipal(texto: 'Agendar consulta', onPressed: () => _agendar()),
-                  const SizedBox(height: 12),
-                  BotaoSecundario(texto: 'Avaliar profissional', onPressed: _avaliar),
-
-                  _secao('Atendimento'),
-                  _buildAtendimento(),
-
-                  _secao('Próximos horários livres'),
-                  if (_carregando)
-                    const Center(child: CircularProgressIndicator())
-                  else if (_erro)
-                    TextButton.icon(
-                      onPressed: _carregar,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Não foi possível carregar. Tentar de novo'),
-                    )
-                  else
-                    _buildHorarios(),
-
-                  _secao('Avaliações'),
-                  if (!_carregando && !_erro) _buildAvaliacoes(),
-                  const SizedBox(height: 24),
-                ],
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: BotaoPrimarioApp(texto: 'Agendar consulta', onPressed: () => _agendar()),
               ),
             ),
           ),
         ),
       ),
-      bottomNavigationBar: const GaspoBottomNav(currentIndex: GaspoBottomNav.inicio),
     );
   }
 }

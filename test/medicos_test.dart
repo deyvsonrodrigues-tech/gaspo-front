@@ -119,7 +119,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'ana souza');
     await tester.pumpAndSettle();
     expect(find.text('Dra. Ana Souza'), findsOneWidget);
-    expect(find.text('Sem avaliações'), findsOneWidget);
+    expect(find.text('Sem vagas nos próximos 7 dias'), findsOneWidget);
   });
 
   testWidgets('recusa e-mail repetido sem sair do formulário', (tester) async {

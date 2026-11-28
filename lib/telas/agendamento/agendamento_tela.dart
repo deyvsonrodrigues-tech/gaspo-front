@@ -10,7 +10,7 @@ import '../../servicos/profissional_service.dart';
 import '../../utils/formatadores.dart';
 import '../../utils/mensagens.dart';
 import '../../widgets/gaspo_bottom_nav.dart';
-import '../../widgets/gaspo_header.dart';
+import '../../widgets/visual_app.dart';
 
 /// Argumentos da rota [Rotas.agendamento].
 class AgendamentoArgumentos {
@@ -71,6 +71,9 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
   DateTime? _dia;
   HorarioAgenda? _horarioEscolhido;
   bool _agendando = false;
+
+  /// Lista de profissionais aberta pelo "Trocar" (ou sem ninguém escolhido).
+  bool _trocando = false;
 
   /// Horário vindo de outra tela, selecionado quando as vagas carregam.
   HorarioAgenda? _horarioPendente;
@@ -177,6 +180,7 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
 
   void _escolherProfissional(Profissional profissional) {
     setState(() {
+      _trocando = false;
       _profissional = profissional;
       _horarioEscolhido = null;
       _diaExtra = null;
@@ -309,13 +313,13 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
 
   Widget _secao(String titulo, {Widget? acao}) {
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 10),
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
       child: Row(
         children: [
           Expanded(
             child: Text(
               titulo,
-              style: TextStyle(fontSize: 16, color: context.cores.titulo, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.cores.tituloForte),
             ),
           ),
           ?acao,
@@ -324,35 +328,76 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
     );
   }
 
+  /// Três etapas: profissional, dia e horário.
+  Widget _buildEtapas() {
+    final etapas = [
+      ('Profissional', _profissional != null && !_trocando),
+      ('Dia', _dia != null && !_trocando),
+      ('Horário', _horarioEscolhido != null && !_trocando),
+    ];
+    return Row(
+      children: [
+        for (final (i, (rotulo, feita)) in etapas.indexed) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Semantics(
+              label: '$rotulo${feita ? ', concluído' : ''}',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: feita ? CoresApp.azul : CoresApp.fundoSuave(context, CoresApp.azulBorda, CoresApp.azul),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    rotulo,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: feita ? CoresApp.textoCor(context, CoresApp.azulTexto) : context.cores.textoSecundario,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _detalheProfissional(Profissional p) {
+    final vagas = _vagas[p.id];
+    final proximaVaga = vagas?.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).firstOrNull;
+    final detalhe = vagas == null
+        ? 'buscando vagas…'
+        : proximaVaga == null
+            ? 'sem vagas nos próximos ${AgendamentoTela.diasNaFaixa} dias'
+            : 'próxima vaga ${_diaCurto(proximaVaga)}';
+    return '${p.especialidade} · $detalhe';
+  }
+
   // ESPECIALIDADE: filtro em botões
   Widget _buildFiltroEspecialidade() {
-    Widget chip(String rotulo, String? valor) {
-      final selecionado = _especialidade == valor;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          label: Text(rotulo),
-          selected: selecionado,
-          showCheckmark: false,
-          selectedColor: GaspoCores.azul,
-          backgroundColor: context.cores.superficie,
-          side: BorderSide(color: selecionado ? GaspoCores.azul : context.cores.textoFraco),
-          labelStyle: TextStyle(
-            fontSize: 14,
-            color: selecionado ? Colors.white : context.cores.titulo,
-            fontWeight: FontWeight.w500,
-          ),
-          onSelected: (_) => _escolherEspecialidade(valor),
-        ),
-      );
-    }
-
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          chip('Todas', null),
-          for (final especialidade in _especialidades) chip(especialidade, especialidade),
+          for (final (rotulo, valor) in [('Todas', null), for (final e in _especialidades) (e, e)])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChipFiltro(
+                rotulo: rotulo,
+                selecionado: _especialidade == valor,
+                onTap: () => _escolherEspecialidade(valor),
+              ),
+            ),
         ],
       ),
     );
@@ -361,83 +406,62 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
   // PROFISSIONAL: cartões com status e próxima vaga
   Widget _buildCartaoProfissional(Profissional p) {
     final selecionado = p == _profissional;
-    final vagas = _vagas[p.id];
-    final proximaVaga = vagas?.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).firstOrNull;
-    final detalhe = vagas == null
-        ? 'buscando vagas…'
-        : proximaVaga == null
-            ? 'sem vagas nos próximos ${AgendamentoTela.diasNaFaixa} dias'
-            : 'próxima vaga ${_diaCurto(proximaVaga)}';
-    final iniciais = p.nome
-        .replaceAll(RegExp(r'^(Dra?\.)\s*'), '')
-        .split(' ')
-        .where((parte) => parte.isNotEmpty)
-        .take(2)
-        .map((parte) => parte[0])
-        .join();
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: context.cores.superficie,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selecionado ? GaspoCores.azul : context.cores.borda,
-            width: selecionado ? 2 : 1,
+      child: Semantics(
+        selected: selecionado,
+        child: CartaoApp(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          corBorda: selecionado ? CoresApp.azul : null,
+          larguraBorda: selecionado ? 2 : 1,
+          onTap: () => _escolherProfissional(p),
+          child: Row(
+            children: [
+              AvatarIniciais(nome: p.nome, status: p.status, tamanho: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.nome, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+                    Text(_detalheProfissional(p), style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+                  ],
+                ),
+              ),
+              if (selecionado) Icon(Icons.check_circle_rounded, color: CoresApp.textoCor(context, CoresApp.azul)),
+            ],
           ),
         ),
-        child: InkWell(
-          onTap: () => _escolherProfissional(p),
-          child: Semantics(
-            selected: selecionado,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: p.status.cor, width: 2),
-                    ),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: selecionado ? GaspoCores.azul.withValues(alpha: 0.1) : Colors.blueGrey[50],
-                      child: Text(
-                        iniciais,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: selecionado ? context.cores.destaque : Colors.blueGrey,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.nome,
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.cores.texto),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${p.especialidade} · $detalhe',
-                          style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (selecionado) Icon(Icons.check_circle, color: context.cores.destaque),
-                ],
-              ),
+      ),
+    );
+  }
+
+  /// Profissional escolhido, com o atalho para trocar.
+  Widget _buildProfissionalEscolhido(Profissional p) {
+    return CartaoApp(
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      child: Row(
+        children: [
+          AvatarIniciais(nome: p.nome, status: p.status, tamanho: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.nome, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.cores.texto)),
+                Text(_detalheProfissional(p), style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+              ],
             ),
           ),
-        ),
+          TextButton(
+            onPressed: () => setState(() => _trocando = true),
+            style: TextButton.styleFrom(
+              foregroundColor: CoresApp.textoCor(context, CoresApp.azulTexto),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            child: const Text('Trocar'),
+          ),
+        ],
       ),
     );
   }
@@ -454,9 +478,10 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
     final dias = [..._diasDaFaixa, ?_diaExtra];
 
     return SizedBox(
-      height: 84,
+      height: 80,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: dias.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, indice) {
@@ -465,7 +490,11 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
           final quantidade = ehExtra ? _vagasDiaExtra.length : (vagas[dia]?.length ?? 0);
           final selecionado = _dia != null && DateUtils.isSameDay(dia, _dia);
           final ativo = quantidade > 0;
-          final corTexto = selecionado ? Colors.white : (ativo ? context.cores.tituloForte : context.cores.textoFraco);
+          final corNumero = selecionado ? Colors.white : (ativo ? context.cores.tituloForte : context.cores.textoFraco);
+          final corApoio = selecionado ? Colors.white.withValues(alpha: 0.85) : context.cores.textoSecundario;
+          final corVagas = selecionado
+              ? Colors.white.withValues(alpha: 0.9)
+              : (ativo ? CoresApp.textoCor(context, CoresApp.verde) : context.cores.textoFraco);
 
           return Semantics(
             button: true,
@@ -474,35 +503,47 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
             label: '${_diasDaSemanaExtenso[dia.weekday - 1]}, ${formatarData(dia).substring(0, 5)}, '
                 '${ativo ? '$quantidade vagas' : 'sem vagas'}',
             excludeSemantics: true,
-            child: Material(
-              color: selecionado ? GaspoCores.azul : context.cores.superficie,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: selecionado ? GaspoCores.azul : context.cores.borda),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  if (selecionado)
+                    BoxShadow(color: CoresApp.azul.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6)),
+                ],
               ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: ativo
-                    ? () => setState(() {
-                          _dia = dia;
-                          _horarioEscolhido = null;
-                        })
-                    : null,
-                child: SizedBox(
-                  width: 66,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(_diasDaSemana[dia.weekday - 1], style: TextStyle(fontSize: 13, color: corTexto)),
-                      Text(
-                        '${dia.day}',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: corTexto),
-                      ),
-                      Text(
-                        ativo ? '$quantidade ${quantidade == 1 ? 'vaga' : 'vagas'}' : '–',
-                        style: TextStyle(fontSize: 11, color: corTexto),
-                      ),
-                    ],
+              child: Material(
+                color: selecionado
+                    ? CoresApp.azul
+                    : (ativo ? context.cores.superficie : context.cores.superficieAlternativa),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: selecionado ? CoresApp.azul : context.cores.borda),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: ativo
+                      ? () => setState(() {
+                            _dia = dia;
+                            _horarioEscolhido = null;
+                          })
+                      : null,
+                  child: SizedBox(
+                    width: 64,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(_diasDaSemana[dia.weekday - 1], style: TextStyle(fontSize: 13, color: corApoio)),
+                        Text(
+                          '${dia.day}',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: corNumero),
+                        ),
+                        Text(
+                          ativo ? '$quantidade ${quantidade == 1 ? 'vaga' : 'vagas'}' : 'sem vaga',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: corVagas),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -513,7 +554,7 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
     );
   }
 
-  // HORÁRIO: botões grandes agrupados por período
+  // HORÁRIO: botões agrupados por período
   Widget _buildHorarios() {
     final vagas = _vagasDoDia;
     if (_dia == null) {
@@ -542,15 +583,23 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
           if (horarios.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(periodo, style: TextStyle(fontSize: 13, color: context.cores.textoSecundario)),
+              child: Text(
+                periodo,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.6,
+                  color: context.cores.textoSecundario,
+                ),
+              ),
             ),
             GridView.count(
-              crossAxisCount: 3,
+              crossAxisCount: 4,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 2.4,
+              childAspectRatio: 1.9,
               children: [for (final h in horarios) _botaoHorario(h)],
             ),
             const SizedBox(height: 14),
@@ -561,15 +610,19 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
 
   Widget _botaoHorario(HorarioAgenda horario) {
     final selecionado = _horarioEscolhido?.id == horario.id;
+    final corSelecionada = CoresApp.textoCor(context, CoresApp.azulEscuro);
     return Semantics(
       selected: selecionado,
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          backgroundColor: selecionado ? GaspoCores.azul : context.cores.superficie,
-          foregroundColor: selecionado ? Colors.white : GaspoCores.azul,
-          side: const BorderSide(color: GaspoCores.azul),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          padding: EdgeInsets.zero,
+          backgroundColor: selecionado
+              ? CoresApp.fundoSuave(context, CoresApp.azulClaro, CoresApp.azul)
+              : context.cores.superficie,
+          foregroundColor: selecionado ? corSelecionada : context.cores.texto,
+          side: BorderSide(color: selecionado ? CoresApp.azul : context.cores.borda, width: selecionado ? 2 : 1),
+          shape: const StadiumBorder(),
+          textStyle: TextStyle(fontSize: 15, fontWeight: selecionado ? FontWeight.w700 : FontWeight.w500),
         ),
         onPressed: () => setState(() => _horarioEscolhido = horario),
         child: Text(formatarHora(horario.horario)),
@@ -582,54 +635,48 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
     final horario = _horarioEscolhido!;
     final profissional = _profissional!;
     final dia = horario.data;
-    return Material(
-      color: context.cores.superficie,
-      elevation: 8,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.cores.superficie,
+        border: Border(top: BorderSide(color: context.cores.borda)),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0F1730).withValues(alpha: 0.06), blurRadius: 24, offset: const Offset(0, -8)),
+        ],
+      ),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      '${_diasDaSemanaExtenso[dia.weekday - 1]}, ${formatarData(dia).substring(0, 5)} às ${formatarHora(horario.horario)}',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.cores.tituloForte),
-                    ),
-                    Text(
-                      profissional.nome,
-                      style: TextStyle(fontSize: 13, color: context.cores.textoSecundario),
-                      overflow: TextOverflow.ellipsis,
+                    Icon(Icons.event_rounded, size: 20, color: CoresApp.textoCor(context, CoresApp.azul)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${_diasDaSemanaExtenso[dia.weekday - 1]}, ${formatarData(dia).substring(0, 5)} '
+                                  'às ${formatarHora(horario.horario)}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            TextSpan(text: ' com ${profissional.nome}'),
+                          ],
+                        ),
+                        style: TextStyle(fontSize: 14, color: context.cores.texto),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: GaspoCores.azul,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: _agendando ? null : _confirmar,
-                  child: _agendando
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                        )
-                      : const Text('Confirmar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                BotaoPrimarioApp(texto: 'Confirmar agendamento', onPressed: _confirmar, carregando: _agendando),
+              ],
+            ),
           ),
         ),
       ),
@@ -639,62 +686,72 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
   @override
   Widget build(BuildContext context) {
     final profissional = _profissional;
+    final escolhendoProfissional = profissional == null || _trocando;
 
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const GaspoHeader(),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Agendar consulta',
-                    style: TextStyle(fontSize: 22, color: context.cores.tituloForte, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Escolha o profissional, o dia e o horário.',
-                    style: TextStyle(fontSize: 14, color: context.cores.textoSecundario),
-                  ),
-
-                  if (_carregandoProfissionais)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else ...[
-                    const SizedBox(height: 18),
-                    _buildFiltroEspecialidade(),
-                    _secao('Profissional'),
-                    if (_profissionaisFiltrados.isEmpty)
-                      Text('Nenhum profissional nesta especialidade.', style: TextStyle(color: context.cores.textoSecundario))
-                    else
-                      for (final p in _profissionaisFiltrados) _buildCartaoProfissional(p),
-
-                    if (profissional != null) ...[
-                      _secao(
-                        'Dia',
-                        acao: TextButton.icon(
-                          onPressed: _escolherOutraData,
-                          icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                          label: const Text('Outra data'),
-                        ),
-                      ),
-                      _buildFaixaDias(),
-                      if (_vagas.containsKey(profissional.id)) ...[
-                        _secao('Horário'),
-                        _buildHorarios(),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                const BarraTopoApp(titulo: 'Agendar consulta'),
+                Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 6), child: _buildEtapas()),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_carregandoProfissionais)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (escolhendoProfissional) ...[
+                          _secao(
+                            'Profissional',
+                            acao: profissional == null
+                                ? null
+                                : TextButton(
+                                    onPressed: () => setState(() => _trocando = false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                          ),
+                          _buildFiltroEspecialidade(),
+                          const SizedBox(height: 12),
+                          if (_profissionaisFiltrados.isEmpty)
+                            Text(
+                              'Nenhum profissional nesta especialidade.',
+                              style: TextStyle(color: context.cores.textoSecundario),
+                            )
+                          else
+                            for (final p in _profissionaisFiltrados) _buildCartaoProfissional(p),
+                        ] else ...[
+                          _buildProfissionalEscolhido(profissional),
+                          _secao(
+                            'Dia',
+                            acao: TextButton.icon(
+                              onPressed: _escolherOutraData,
+                              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                              label: const Text('Outra data'),
+                            ),
+                          ),
+                          _buildFaixaDias(),
+                          if (_vagas.containsKey(profissional.id)) ...[
+                            _secao(
+                              _dia == null
+                                  ? 'Horários'
+                                  : 'Horários · ${_diasDaSemanaExtenso[_dia!.weekday - 1].toLowerCase()}, ${_dia!.day}',
+                            ),
+                            _buildHorarios(),
+                          ],
+                        ],
                       ],
-                    ],
-                  ],
-                  const SizedBox(height: 24),
-                ],
-              ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -702,7 +759,7 @@ class _AgendamentoTelaState extends State<AgendamentoTela> {
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_horarioEscolhido != null && profissional != null) _buildBarraConfirmacao(),
+          if (_horarioEscolhido != null && profissional != null && !_trocando) _buildBarraConfirmacao(),
           const GaspoBottomNav(currentIndex: GaspoBottomNav.agendar),
         ],
       ),

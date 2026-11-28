@@ -9,6 +9,7 @@ import 'package:gaspo_front/modelos/avaliacao.dart';
 import 'package:gaspo_front/servicos/agenda_service.dart';
 import 'package:gaspo_front/servicos/avaliacao_service.dart';
 import 'package:gaspo_front/servicos/consulta_service.dart';
+import 'package:gaspo_front/telas/agendamento/agendamento_tela.dart';
 import 'package:gaspo_front/telas/especialistas/perfil_profissional_tela.dart';
 
 final _matheus = profissionais.firstWhere((p) => p.nome == 'Dr. Matheus Castro');
@@ -71,8 +72,8 @@ void main() {
 
     expect(find.text('Dr. Matheus Castro'), findsOneWidget);
     expect(find.text('Clínico Geral'), findsOneWidget);
-    expect(find.text('PRESENTE'), findsOneWidget);
-    expect(find.text('4.9 (37 Reviews)'), findsOneWidget);
+    expect(find.text('Presente agora'), findsOneWidget);
+    expect(find.text('4,9 · 37 avaliações'), findsOneWidget);
 
     await _rolarAte(tester, find.text('Avaliações'));
     expect(find.text('Unidade de Saúde'), findsOneWidget);
@@ -89,15 +90,16 @@ void main() {
     await tester.tap(find.textContaining('10:00'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Escolha o profissional, o dia e o horário.'), findsOneWidget);
+    expect(find.byType(AgendamentoTela), findsOneWidget);
     expect(find.textContaining('às 10:00'), findsOneWidget);
-    expect(find.text('Confirmar'), findsOneWidget);
+    expect(find.text('Confirmar agendamento'), findsOneWidget);
   });
 
   testWidgets('avaliar volta ao perfil e mostra a nova avaliação', (tester) async {
     await _abrirPerfil(tester, consultas: consultas, avaliacoes: avaliacoes);
 
-    await tester.tap(find.text('Avaliar profissional'));
+    await _rolarAte(tester, find.text('Avaliar'));
+    await tester.tap(find.text('Avaliar'));
     await tester.pumpAndSettle();
     expect(find.text('Avaliação do Profissional'), findsOneWidget);
 
@@ -109,9 +111,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // Voltou ao perfil, não ao Início.
-    expect(find.text('Avaliar profissional'), findsOneWidget);
-    expect(find.text('5.0 (1 avaliação)'), findsOneWidget);
-    await _rolarAte(tester, find.text('Muito atencioso.'));
+    expect(find.text('Avaliar'), findsOneWidget);
+    expect(find.text('5,0 · 1 avaliação'), findsOneWidget);
+    await _rolarAte(tester, find.textContaining('Muito atencioso.'));
     expect(find.text(usuarioLogado.nome), findsOneWidget);
   });
 

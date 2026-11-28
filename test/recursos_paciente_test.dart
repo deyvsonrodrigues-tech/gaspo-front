@@ -19,6 +19,7 @@ import 'package:gaspo_front/telas/inicio/home_tela.dart';
 import 'package:gaspo_front/telas/notificacoes/notificacoes_tela.dart';
 import 'package:gaspo_front/telas/perfil/perfil_tela.dart';
 import 'package:gaspo_front/utils/texto.dart';
+import 'package:gaspo_front/widgets/visual_app.dart';
 
 Future<void> _abrir(WidgetTester tester, Widget home) async {
   tester.view.physicalSize = const Size(1170, 2532);
@@ -77,9 +78,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Dra. Olivia Silva'), findsOneWidget);
 
-      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Dentista'));
+      await tester.ensureVisible(find.widgetWithText(ChipFiltro, 'Dentista'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Dentista'));
+      await tester.tap(find.widgetWithText(ChipFiltro, 'Dentista'));
       await tester.pumpAndSettle();
       expect(find.text('Dr. Jonathan Figueredo'), findsOneWidget);
       expect(find.text('Dra. Olivia Silva'), findsNothing);
